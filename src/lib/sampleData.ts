@@ -21,9 +21,9 @@ export const GPU_FLEET: GpuNode[] = [
 ];
 
 export const MODELS: ModelRow[] = [
-  { name: 'Llama 3.1 8B', engine: 'vLLM', p95Ms: 842, tokPerSec: 4280, costPer1k: 0.42 },
-  { name: 'Llama 3.1 70B', engine: 'SGLang', p95Ms: 1210, tokPerSec: 2610, costPer1k: 1.18 },
-  { name: 'Mistral 7B', engine: 'vLLM', p95Ms: 690, tokPerSec: 5120, costPer1k: 0.31 },
+  { name: 'Llama 3.1 8B', engine: 'Self-hosted', p95Ms: 842, tokPerSec: 4280, costPer1k: 0.42 },
+  { name: 'Llama 3.1 70B', engine: 'Self-hosted', p95Ms: 1210, tokPerSec: 2610, costPer1k: 1.18 },
+  { name: 'Mistral 7B', engine: 'Self-hosted', p95Ms: 690, tokPerSec: 5120, costPer1k: 0.31 },
 ];
 
 /** 24 hourly p95 points, sample data for the chart. */
@@ -33,21 +33,21 @@ export const CHART_24H: number[] = [
 
 export const RECOMMENDATIONS: { title: string; detail: string }[] = [
   {
-    title: 'Enable prefix cache',
-    detail: '72% of prompts share a system prompt. Reusing that prefix cuts first-token time instead of recomputing it.',
+    title: 'Reuse shared prompt text',
+    detail: '72% of prompts share a system prompt. Reusing that start cuts first-reply time instead of doing the work again.',
   },
   {
-    title: 'Chunk prefills over 2,048 tokens',
-    detail: 'Long prompts stall decodes today. 512-token chunks keep time-between-tokens steady.',
+    title: 'Split long prompts into small chunks',
+    detail: 'Long prompts stall replies today. 512-token chunks keep time between tokens steady.',
   },
   {
-    title: 'Try INT4 quantization for the 8B model',
-    detail: 'Decode is memory-bound here. INT4 weights cut bytes read per token and lower cost per 1k.',
+    title: 'Try a smaller model size — check quality first',
+    detail: 'Replies are memory-bound here. Smaller weights cut bytes read per reply and lower cost per 1k.',
   },
 ];
 
 export const PRESET_QUESTIONS: string[] = [
   'Why is my p95 latency 842 ms and what should I test first?',
-  'My prompts share a system prompt. Which optimization helps most?',
-  'When does chunked prefill beat full prefill?',
+  'My prompts share a system prompt. What helps most?',
+  'When does splitting a long prompt beat doing it all at once?',
 ];

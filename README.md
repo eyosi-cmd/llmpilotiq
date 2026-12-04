@@ -8,21 +8,21 @@ No billing, no API key for the live model panel.
 
 ## What it does
 
-- **Dashboard** — 4 KPIs (p95 latency, throughput, GPU utilization, cost per 1k tokens), one 24h performance chart, GPU fleet (3× H100 80GB + 1× A10G 24GB), a simple models table, and 3 recommendations. Dashboard KPIs are labelled sample fleet data; they are not live GPU measurements.
+- **Dashboard** — 4 KPIs (p95 latency, output, GPU utilization, cost per 1k tokens), one 24h performance chart, GPU fleet (3× H100 80GB + 1× A10G 24GB), a simple models table, and 3 recommendations. Dashboard KPIs are labelled sample fleet data; they are not live GPU measurements.
 - **Full process — 7 steps** — Ingest → Profile → Diagnose → Search → Replay → Rank → Ship & Verify. Each step has an exit gate, and a step counts as done only when its gate passes.
-- **Config options** — Plain-language cards for each config choice: continuous batching, paged KV cache, prefix cache, fast attention + chunked prefill 512, INT4 quantization, and speculative decoding. No citations in the UI.
-- **Optimizer Lab** — Sliders for prompt length, shared-prefix share, output spread, concurrency, and goal (latency / throughput / cost). The verdict follows the plain config rules via the typed `recommend(input: LabInput): LabVerdict` function in `src/lib/recommend.ts`. The verdict is a rule-based estimate, not a measured benchmark.
-- **Ask Pilot — live model** — Pollinations.ai `openai-fast`, no API key, no sign-up. Status shows live only when `openai-fast` is actually in the provider's `/models` list. If the daily limit is hit (HTTP 429), the panel says so plainly instead of faking an answer.
+- **Config options** — Plain-language cards for each config choice: batching, memory cache, reuse shared text, fast replies for long prompts, smaller model size, and draft replies. No citations in the UI.
+- **Optimizer Lab** — Sliders for prompt length, shared-start share, output spread, peak load, and goal (latency / output / cost). The verdict follows the plain config rules via the typed `recommend(input: LabInput): LabVerdict` function in `src/lib/recommend.ts`. The verdict is a rule-based estimate, not a measured benchmark.
+- **Ask Pilot — live model** — Pollinations.ai `openai-fast`, no API key, no sign-up. Status shows live only when `openai-fast` is actually in the provider's `/models` list. If the daily limit is hit (HTTP 429), the panel says so plainly instead of faking an answer. If the model is busy (HTTP 402, about one reply every 45 seconds), it shows a countdown and retries on its own up to 3 times, then puts your question back in the box.
 
 ## How the optimizer picks a config
 
 The verdict is a rule-based estimate from the workload profile, not a measured benchmark. The plain rules, in `src/lib/recommend.ts`:
 
-- Shared prefix 60% or more → prefix cache. 30% or more → paged KV cache.
-- Prompts 1,024 tokens or more → fast attention.
-- Prompts 2,048 tokens or more at 16+ concurrent requests → chunked prefill, 512-token chunks.
-- Output spread 60 or more → continuous batching, tuned.
-- Goal is cost → INT4 quantization. Goal is latency at 32 or fewer concurrent requests → speculative decoding.
+- Shared start 60% or more → reuse shared text. 30% or more → memory cache.
+- Prompts 1,024 tokens or more → fast replies for long prompts.
+- Prompts 2,048 tokens or more at 16+ requests at once → split long prompts, 512-token chunks.
+- Output spread 60 or more → batching, tuned.
+- Goal is cost → smaller model size. Goal is latency at 32 or fewer requests at once → draft replies.
 
 The research behind these thresholds lives in `src/lib/researchBackground.ts`. It is background only: it is never rendered in the UI and Ask Pilot never names it in a reply.
 
@@ -33,14 +33,14 @@ Users (dashboard / CLI / TS SDK)
   -> Control plane (TypeScript, this app)
     -> Optimizer Lab (recommend(), plain config rules)
     -> Benchmark runner (replay workload, dataset hash, p95 / tok/s / GPU util)
-    -> Config engine (continuous batching, paged KV cache, prefix cache, fast attention, chunked prefill, INT4)
-    -> Model servers (vLLM, TGI, SGLang; FP16 / INT8 / FP8)
+    -> Config engine (batching, memory cache, reuse shared text, fast replies for long prompts, smaller model size)
+    -> Model servers (self-hosted; full size / smaller size)
     -> GPU fleet (3x H100 + 1x A10G)
   -> Storage: Postgres (runs, configs), Redis (queue, cache), Parquet (reports)
   -> Live model: Pollinations.ai openai-fast (no key)
 ```
 
-In this prototype the benchmark runner and GPU fleet are simulated with labelled sample data in `src/lib/sampleData.ts`. The live pieces are the Pollinations connection check and the Ask Pilot replies. A production version would swap `sampleData.ts` for a real runner (vLLM / TGI workers, Postgres, Redis, Prometheus + nvidia-smi metrics).
+In this prototype the benchmark runner and GPU fleet are simulated with labelled sample data in `src/lib/sampleData.ts`. The live pieces are the Pollinations connection check and the Ask Pilot replies. A production version would swap `sampleData.ts` for a real runner (self-hosted workers, Postgres, Redis, Prometheus + nvidia-smi metrics).
 
 ## Run it
 
@@ -67,7 +67,7 @@ src/
     configOptions.ts  Plain config options shown in the UI
     researchBackground.ts  Background-only research notes + Pilot system prompt (never rendered)
     recommend.ts      recommend(): plain config rules -> verdict
-    pollinations.ts   Live-model check + ask, 429 handled honestly
+    pollinations.ts   Live-model check + ask, 402 retry + 429 handled honestly
     sampleData.ts     Labelled sample fleet data (KPIs, chart, fleet, models)
 ```
 

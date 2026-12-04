@@ -3,62 +3,62 @@ import type { Goal, LabInput, LabVerdict } from './types';
 /**
  * Rule-based recommendation from the background research module
  * (src/lib/researchBackground.ts). The thresholds below are unchanged:
- * prefix cache at 60%+ shared prefix (30%+ for paged KV cache),
- * chunked prefill at 2,048+ tokens with 16+ concurrency, speculative
- * decoding only at 32 or fewer concurrent requests. This is a heuristic
- * over the workload profile, not a measured benchmark. The UI and any
- * reply must use plain config language only — never name papers.
+ * reuse shared text at 60%+ shared start (30%+ for memory cache),
+ * split long prompts at 2,048+ tokens with 16+ peak load, draft replies
+ * only at 32 or fewer requests at once. This is a heuristic over the
+ * workload profile, not a measured benchmark. The UI and any reply must
+ * use plain config language only — never name papers.
  */
 export function recommend(input: LabInput): LabVerdict {
-  const techniques: string[] = ['Continuous batching'];
+  const techniques: string[] = ['Batching'];
   const why: string[] = [
-    'Continuous batching is the default in every modern serving engine, so it is the baseline, not the differentiator.',
+    'Batching is the default in every modern serving engine, so it is the baseline, not the differentiator.',
   ];
 
   if (input.promptTokens >= 1024) {
-    techniques.push('Fast attention');
+    techniques.push('Fast replies for long prompts');
     why.push(
-      `Prompts average ${input.promptTokens} tokens, so attention is memory-bound. Fast attention avoids writing the full attention matrix to slow memory.`,
+      `Prompts average ${input.promptTokens} tokens, so attention is memory-bound. Fast replies avoid writing the full attention table to slow memory.`,
     );
   }
 
   if (input.sharedPrefixPct >= 60) {
-    techniques.push('Prefix cache');
+    techniques.push('Reuse shared text');
     why.push(
-      `${input.sharedPrefixPct}% of prompt tokens are shared, so a prefix cache reuses work instead of recomputing it.`,
+      `${input.sharedPrefixPct}% of prompt tokens are shared, so reusing shared text reuses work instead of doing it again.`,
     );
   } else if (input.sharedPrefixPct >= 30) {
-    techniques.push('Paged KV cache');
+    techniques.push('Memory cache');
     why.push(
-      `${input.sharedPrefixPct}% shared prefix is worth sharing, but not enough to make prefix cache the first choice.`,
+      `${input.sharedPrefixPct}% shared start is worth sharing, but not enough to make reusing shared text the first choice.`,
     );
   }
 
   if (input.outputSpread >= 60) {
-    techniques.push('Continuous batching, tuned');
+    techniques.push('Batching, tuned');
     why.push(
-      `Output lengths vary a lot (spread ${input.outputSpread}/100), so fixed batching would block short requests behind long ones.`,
+      `Reply lengths vary a lot (spread ${input.outputSpread}/100), so fixed groups would block short requests behind long ones.`,
     );
   }
 
   if (input.promptTokens >= 2048 && input.concurrency >= 16) {
-    techniques.push('Chunked prefill, 512-token chunks');
+    techniques.push('Split long prompts, 512-token chunks');
     why.push(
-      `Long prompts (${input.promptTokens} tokens) arriving at concurrency ${input.concurrency} stall decodes unless prefill is chunked into 512-token pieces.`,
+      `Long prompts (${input.promptTokens} tokens) arriving at peak load ${input.concurrency} stall replies unless prompt work is split into 512-token pieces.`,
     );
   }
 
   if (input.goal === 'cost') {
-    techniques.push('INT4 quantization');
+    techniques.push('Smaller model size');
     why.push(
-      'The goal is cost, and decode is memory-bound: INT4 weights cut the bytes read per token.',
+      'The goal is cost, and replies are memory-bound: smaller weights cut the bytes read per reply.',
     );
   }
 
   if (input.goal === 'latency' && input.concurrency <= 32) {
-    techniques.push('Speculative decoding');
+    techniques.push('Draft replies');
     why.push(
-      'The goal is latency at modest concurrency, where spare compute can verify draft tokens in parallel.',
+      'The goal is speed at modest peak load, where spare compute can check draft replies at once.',
     );
   }
 
@@ -72,22 +72,20 @@ export function recommend(input: LabInput): LabVerdict {
       'Rule-based estimate only. Re-run the Replay step with real prompts to measure p95 and cost before shipping.',
     config: {
       batching:
-        input.outputSpread >= 60
-          ? 'Continuous batching, iteration-level scheduling'
-          : 'Continuous batching, default',
+        input.outputSpread >= 60 ? 'Batching, step-by-step scheduling' : 'Batching, default',
       prefill:
         input.promptTokens >= 2048 && input.concurrency >= 16
-          ? 'Chunked prefill, 512-token chunks'
-          : 'Full prefill',
+          ? 'Split long prompts, 512-token chunks'
+          : 'Full prompt at once',
       cache:
         input.sharedPrefixPct >= 60
-          ? 'Prefix cache, longest-prefix-first scheduling'
-          : 'Paged KV cache blocks, sharing on',
-      quantization: input.goal === 'cost' ? 'INT4 quantization (W4A16)' : 'FP16',
+          ? 'Reuse shared text, longest shared start first'
+          : 'Memory cache blocks, sharing on',
+      quantization: input.goal === 'cost' ? 'Smaller model size (4-bit weights)' : 'Full size (16-bit weights)',
       decoding:
         input.goal === 'latency' && input.concurrency <= 32
-          ? 'Speculative decoding, small draft model'
-          : 'Standard autoregressive decoding',
+          ? 'Draft replies, small draft model'
+          : 'Standard replies, one token at a time',
     },
   };
 }
@@ -95,7 +93,7 @@ export function recommend(input: LabInput): LabVerdict {
 function headlineFor(input: LabInput, techniques: string[]): string {
   const goalWord: Record<Goal, string> = {
     latency: 'lowest latency',
-    throughput: 'highest throughput',
+    throughput: 'highest output',
     cost: 'lowest cost',
   };
   const lead = techniques[1] ?? techniques[0];

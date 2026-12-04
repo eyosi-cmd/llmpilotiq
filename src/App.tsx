@@ -1,19 +1,38 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessage, Goal, LabInput, LiveStatus } from './lib/types';
 import { PIPELINE } from './lib/pipeline';
 import { CONFIG_OPTIONS } from './lib/configOptions';
 import { PILOT_SYSTEM_PROMPT } from './lib/researchBackground';
 import { recommend } from './lib/recommend';
-import { askPilot, checkLive, POLLINATIONS_MODEL } from './lib/pollinations';
+import { askPilot, checkLive, DEFAULT_RATE_LIMIT_WAIT_SECONDS, POLLINATIONS_MODEL } from './lib/pollinations';
 import { CHART_24H, GPU_FLEET, MODELS, PRESET_QUESTIONS, RECOMMENDATIONS, SAMPLE_KPIS } from './lib/sampleData';
 
 const RECOMMEND_SNIPPET = `export function recommend(input: LabInput): LabVerdict {
   // Plain config rules. Thresholds live in src/lib/recommend.ts.
-  // Shared prefix >= 60% -> prefix cache (>= 30% -> paged KV cache).
-  // Long prompt + high concurrency -> chunked prefill, 512-token chunks.
-  // Goal = cost -> INT4 quantization. Goal = latency -> speculative decoding.
+  // Shared start >= 60% -> reuse shared text (>= 30% -> memory cache).
+  // Long prompt + high peak load -> split long prompts, 512-token chunks.
+  // Goal = cost -> smaller model size. Goal = latency -> draft replies.
   return buildVerdict(input);
 }`;
+
+/** Sleep that can be cut short by an AbortSignal. Returns false if aborted. */
+function sleepWithSignal(ms: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 const CARD = 'rounded-[14px] border border-line bg-white p-3 sm:p-3.5';
 const BTN = 'min-h-12 rounded-[10px] bg-accent px-4 py-2.5 font-bold text-white disabled:cursor-wait disabled:opacity-55';
@@ -53,13 +72,19 @@ export default function App(): React.ReactElement {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [asking, setAsking] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
+  const [limitKind, setLimitKind] = useState<'daily' | 'rate' | ''>('');
+  const askControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     checkLive(controller.signal)
       .then((isLive) => setLive(isLive ? 'live' : 'offline'))
       .catch(() => setLive('offline'));
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      askControllerRef.current?.abort();
+    };
   }, []);
 
   const ask = useCallback(
@@ -67,26 +92,68 @@ export default function App(): React.ReactElement {
       const q = text.trim();
       if (!q || asking) return;
       setChatError('');
+      setLimitKind('');
       setAsking(true);
       setMessages((prev) => [...prev, { role: 'user', text: q }]);
       setQuestion('');
       const controller = new AbortController();
+      askControllerRef.current = controller;
       const context =
         `${PILOT_SYSTEM_PROMPT} Dashboard now: p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
-        `throughput ${SAMPLE_KPIS.tokPerSec} tok/s, GPU ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k} per 1k tokens. ` +
+        `output ${SAMPLE_KPIS.tokPerSec} tok/s, GPU ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k} per 1k tokens. ` +
         `Fleet: 3x H100 + 1x A10G. Question: ${q}`;
       try {
-        const result = await askPilot(context, controller.signal);
-        if (result.limited) setLive('limited');
-        setMessages((prev) => [...prev, { role: 'pilot', text: result.text, ms: result.ms }]);
-        if (!result.ok && !result.limited) setChatError(result.text);
+        let result = await askPilot(context, controller.signal);
+        let attempts = 0;
+        // 402 rate limit: wait the seconds the provider asked for, show a
+        // countdown, and retry on our own — up to 3 retries total.
+        while (!result.ok && result.retryable && attempts < 3 && !controller.signal.aborted) {
+          attempts += 1;
+          const wait = result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS;
+          setLimitKind('rate');
+          setLive('limited');
+          let remaining = wait;
+          setRetryCountdown(remaining);
+          let waited = true;
+          while (remaining > 0) {
+            const ok = await sleepWithSignal(1000, controller.signal);
+            if (!ok) {
+              waited = false;
+              break;
+            }
+            remaining -= 1;
+            setRetryCountdown(remaining);
+          }
+          setRetryCountdown(null);
+          if (!waited || controller.signal.aborted) return;
+          result = await askPilot(context, controller.signal);
+        }
+        if (controller.signal.aborted) return;
+        if (result.ok) setLive('live');
+        if (result.limited) {
+          setLive('limited');
+          setLimitKind(result.retryable ? 'rate' : 'daily');
+        }
+        const finalText =
+          !result.ok && result.retryable && attempts >= 3
+            ? `The model is still busy after 3 retries. It allows about one reply every ${result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS} seconds. Your question is back in the box — tap Ask to resend. No answer was faked.`
+            : result.text;
+        setMessages((prev) => [...prev, { role: 'pilot', text: finalText, ms: result.ms }]);
+        if (!result.ok) {
+          // Never lose the question: put it back in the input on any failure.
+          setQuestion(q);
+          if (!result.limited) setChatError(result.text);
+        }
       } catch {
+        if (controller.signal.aborted) return;
         setLive('offline');
+        setQuestion(q);
         setMessages((prev) => [
           ...prev,
           { role: 'pilot', text: 'Could not reach the model. Check your connection and try again. No answer was faked.' },
         ]);
       } finally {
+        setRetryCountdown(null);
         setAsking(false);
       }
     },
@@ -98,7 +165,9 @@ export default function App(): React.ReactElement {
     live === 'live'
       ? 'Live: openai-fast'
       : live === 'limited'
-        ? 'Daily limit hit'
+        ? limitKind === 'rate'
+          ? 'Busy: one reply every ~45s'
+          : 'Daily limit hit'
         : live === 'offline'
           ? 'Offline: model not listed'
           : 'Checking model…';
@@ -129,7 +198,8 @@ export default function App(): React.ReactElement {
         <h2 className="mb-1 text-[17px] font-bold">Ask Pilot — live model</h2>
         <p className="mb-3 text-sm text-muted">
           Model: {POLLINATIONS_MODEL} via Pollinations.ai. No API key, no sign-up. Status is live only when{' '}
-          {POLLINATIONS_MODEL} is actually in the provider’s model list.
+          {POLLINATIONS_MODEL} is actually in the provider’s model list. About one reply every 45 seconds per
+          network.
         </p>
         {live === 'offline' && (
           <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
@@ -137,7 +207,13 @@ export default function App(): React.ReactElement {
             later. No answer will be faked.
           </div>
         )}
-        {live === 'limited' && (
+        {live === 'limited' && limitKind === 'rate' && (
+          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
+            The model is busy right now. It allows about one reply every 45 seconds. No answer was faked. Your
+            question is back in the box — tap Ask to resend.
+          </div>
+        )}
+        {live === 'limited' && limitKind !== 'rate' && (
           <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
             The daily limit was hit. No answer was faked. Try again later.
           </div>
@@ -161,6 +237,11 @@ export default function App(): React.ReactElement {
               )}
             </div>
           ))}
+          {retryCountdown !== null && (
+            <div className="max-w-[96%] self-start whitespace-pre-wrap rounded-xl border border-line bg-accent-soft px-3 py-2.5 text-sm">
+              <strong>Pilot:</strong> Retrying in {retryCountdown}s…
+            </div>
+          )}
         </div>
         {chatError && (
           <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">{chatError}</div>
@@ -208,7 +289,7 @@ export default function App(): React.ReactElement {
             <div className="mt-0.5 text-xs text-muted">24h, sample fleet</div>
           </div>
           <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
-            <div className="text-xs text-muted">Throughput</div>
+            <div className="text-xs text-muted">Output</div>
             <div className="mt-1 text-xl font-extrabold sm:text-[26px]">{SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s</div>
             <div className="mt-0.5 text-xs text-muted">Across the fleet</div>
           </div>
@@ -268,7 +349,7 @@ export default function App(): React.ReactElement {
               <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Model</th>
               <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Engine</th>
               <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">p95</th>
-              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Throughput</th>
+              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Output</th>
               <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Cost / 1k</th>
             </tr>
           </thead>
@@ -371,7 +452,7 @@ export default function App(): React.ReactElement {
             </div>
             <div className="mb-3.5">
               <label className="flex justify-between text-[13px] font-semibold">
-                <span>Shared prefix</span>
+                <span>Shared start share</span>
                 <span>{lab.sharedPrefixPct}%</span>
               </label>
               <input
@@ -399,7 +480,7 @@ export default function App(): React.ReactElement {
             </div>
             <div className="mb-3.5">
               <label className="flex justify-between text-[13px] font-semibold">
-                <span>Concurrency</span>
+                <span>Peak load</span>
                 <span>{lab.concurrency} requests</span>
               </label>
               <input
@@ -422,7 +503,7 @@ export default function App(): React.ReactElement {
                 className="w-full rounded-lg border border-line bg-white p-2"
               >
                 <option value="latency">Lowest latency</option>
-                <option value="throughput">Highest throughput</option>
+                <option value="throughput">Highest output</option>
                 <option value="cost">Lowest cost</option>
               </select>
             </div>

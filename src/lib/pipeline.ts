@@ -16,13 +16,13 @@ export const PIPELINE: PipelineStep[] = [
   {
     id: 3,
     name: 'Diagnose',
-    what: 'Name the bottleneck: GPU compute, memory bandwidth, KV cache, queueing, or network.',
+    what: 'Name the bottleneck: GPU compute, memory bandwidth, reply memory, queueing, or network.',
     exitGate: 'One bottleneck is named, with the metric that proves it.',
   },
   {
     id: 4,
     name: 'Search',
-    what: 'Test 4-6 configs: batching, concurrency, quantization, and GPU memory.',
+    what: 'Test 4-6 configs: batching, peak load, model size, and GPU memory.',
     exitGate: 'Same prompts, same hardware, same metric definitions for every run.',
   },
   {
@@ -34,7 +34,7 @@ export const PIPELINE: PipelineStep[] = [
   {
     id: 6,
     name: 'Rank',
-    what: 'Rank configs by p95 latency, throughput, GPU use, and cost per 1k requests.',
+    what: 'Rank configs by p95 latency, output, GPU use, and cost per 1k requests.',
     exitGate: 'A ranked table exists, with a winner and a reason for each rank.',
   },
   {

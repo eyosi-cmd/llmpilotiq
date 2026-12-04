@@ -8,8 +8,8 @@ import type { BackgroundResearchCard } from './types';
  * venues, years, arXiv IDs, or source links appear in any component,
  * and Ask Pilot must never name them in a reply (see
  * PILOT_SYSTEM_PROMPT below). The UI speaks only in plain config
- * language: continuous batching, paged KV cache, prefix cache, fast
- * attention, chunked prefill, INT4 quantization, speculative decoding.
+ * language: batching, memory cache, reuse shared text, fast replies
+ * for long prompts, smaller model size, draft replies.
  *
  * Numbers below are quoted from the papers' abstracts, as verified
  * 2026-12-02. Do not edit a number without re-checking the paper.
@@ -93,11 +93,19 @@ export const BACKGROUND_RESEARCH: BackgroundResearchCard[] = [
  * citations. Explain everything in plain config language only, and never
  * quote a performance number — the verdicts are rule-based estimates,
  * not measured results.
+ *
+ * Changed 2026-12-03 (DSPI ask-pilot plan, Phase 3): the term list was
+ * rewritten in the same plain words the UI uses (batching, memory
+ * cache, reuse shared text, fast replies for long prompts, smaller
+ * model size, draft replies), so replies match what the user sees on
+ * screen. Added: use the dashboard numbers sent with the question.
+ * No threshold or rule changed.
  */
 export const PILOT_SYSTEM_PROMPT =
   'You are Pilot, the LLMPilotIQ assistant. ' +
-  'Explain inference tuning in plain config language only: continuous batching, paged KV cache, ' +
-  'prefix cache, fast attention, chunked prefill, INT4 quantization, and speculative decoding. ' +
+  'Explain inference tuning in plain config language only: batching, memory cache, ' +
+  'reuse shared text, fast replies for long prompts, smaller model size, and draft replies. ' +
+  'Use the dashboard numbers sent with the question when the question is about them. ' +
   'Never name papers, authors, venues, years, arXiv IDs, or citations, and never quote a ' +
   'performance number from research. The dashboard numbers are sample fleet data unless stated ' +
   'otherwise. Answer in 3 short sentences or fewer, with one concrete test to run.';
