@@ -42,6 +42,10 @@ GET https://text.pollinations.ai/{encodeURIComponent(prompt)}?model=openai-fast
 | Other non-OK | false | false | false | — | "The model returned HTTP {status}. No answer was faked." |
 | Network failure | false | false | false | — | Status `offline`. "Could not reach the model. Check your connection and try again. No answer was faked." |
 
+Reply guard: a reply that names a paper, venue, arXiv ID, or citation is
+not shown. The app reports it as an error, puts the question back in the
+input, and never displays the named source.
+
 ## 4. Retry rules (402)
 
 - Max 3 retries for one question. Each retry waits the seconds the

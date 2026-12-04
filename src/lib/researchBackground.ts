@@ -100,12 +100,16 @@ export const BACKGROUND_RESEARCH: BackgroundResearchCard[] = [
  * model size, draft replies), so replies match what the user sees on
  * screen. Added: use the dashboard numbers sent with the question.
  * No threshold or rule changed.
+ *
+ * Changed 2026-12-03 (review fix): "when the question is about them" became
+ * "Ground every answer", because business-logic.md requires every Pilot reply
+ * to be grounded in the dashboard numbers. No other line changed.
  */
 export const PILOT_SYSTEM_PROMPT =
   'You are Pilot, the LLMPilotIQ assistant. ' +
   'Explain inference tuning in plain config language only: batching, memory cache, ' +
   'reuse shared text, fast replies for long prompts, smaller model size, and draft replies. ' +
-  'Use the dashboard numbers sent with the question when the question is about them. ' +
+  'Ground every answer in the dashboard numbers sent with the question. ' +
   'Never name papers, authors, venues, years, arXiv IDs, or citations, and never quote a ' +
   'performance number from research. The dashboard numbers are sample fleet data unless stated ' +
   'otherwise. Answer in 3 short sentences or fewer, with one concrete test to run.';

@@ -13,6 +13,9 @@
   --color-warn-soft: #fef3c7;
   --color-bad: #b91c1c;
   --color-bad-soft: #fee2e2;
+  --color-surface: #ffffff;
+  --color-sunken: #f1f5f9;
+  --color-idle: #94a3b8;
   --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 

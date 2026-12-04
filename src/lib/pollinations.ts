@@ -4,9 +4,23 @@ export const POLLINATIONS_MODEL = 'openai-fast';
 /** Fallback wait when the provider's 402 body gives no wait time. */
 export const DEFAULT_RATE_LIMIT_WAIT_SECONDS = 45;
 
+const MODEL_CHECK_TIMEOUT_MS = 10_000;
+const ASK_TIMEOUT_MS = 90_000;
+
+/**
+ * The system prompt forbids naming papers, venues, or citations. This guard
+ * enforces that rule in code: a reply that names one is hidden, not shown.
+ */
+const NAMED_SOURCE_PATTERN =
+  /\barxiv\b|et al\.|doi\.org|\b(?:OSDI|SOSP|NeurIPS|ICML|MLSys)\b|\b(?:PagedAttention|FlashAttention|Sarathi|SGLang|RadixAttention|AWQ|Orca|Leviathan)\b/i;
+
 export interface ModelEntry {
   name: string;
   tier?: string;
+}
+
+function withTimeout(signal: AbortSignal, ms: number): AbortSignal {
+  return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
 }
 
 /**
@@ -14,7 +28,9 @@ export interface ModelEntry {
  * provider's /models list. Anything else is offline, never assumed live.
  */
 export async function checkLive(signal: AbortSignal): Promise<boolean> {
-  const res = await fetch(`${POLLINATIONS_BASE}/models`, { signal });
+  const res = await fetch(`${POLLINATIONS_BASE}/models`, {
+    signal: withTimeout(signal, MODEL_CHECK_TIMEOUT_MS),
+  });
   if (!res.ok) return false;
   const models = (await res.json()) as ModelEntry[];
   return models.some((m) => m.name === POLLINATIONS_MODEL);
@@ -79,7 +95,7 @@ function parseWaitSecondsFromText(text: string): number | null {
 export async function askPilot(prompt: string, signal: AbortSignal): Promise<AskResult> {
   const started = performance.now();
   const url = `${POLLINATIONS_BASE}/${encodeURIComponent(prompt)}?model=${POLLINATIONS_MODEL}`;
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal: withTimeout(signal, ASK_TIMEOUT_MS) });
   const ms = Math.round(performance.now() - started);
   if (res.status === 402) {
     // Rate limit: about one reply every 45 seconds per network.
@@ -121,6 +137,15 @@ export async function askPilot(prompt: string, signal: AbortSignal): Promise<Ask
       limited: false,
       retryable: false,
       text: 'The model returned an empty reply. No answer was faked.',
+    };
+  }
+  if (NAMED_SOURCE_PATTERN.test(text)) {
+    return {
+      ok: false,
+      ms,
+      limited: false,
+      retryable: false,
+      text: 'The reply named a research source, which this app does not show. No answer was shown. Tap Ask to try again.',
     };
   }
   return { ok: true, ms, limited: false, retryable: false, text };

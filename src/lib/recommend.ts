@@ -18,7 +18,7 @@ export function recommend(input: LabInput): LabVerdict {
   if (input.promptTokens >= 1024) {
     techniques.push('Fast replies for long prompts');
     why.push(
-      `Prompts average ${input.promptTokens} tokens, so attention is memory-bound. Fast replies avoid writing the full attention table to slow memory.`,
+      `Prompts average ${input.promptTokens} tokens, so the attention work for each reply gets large. Fast replies keep that work in fast memory close to the chip.`,
     );
   }
 
@@ -51,7 +51,7 @@ export function recommend(input: LabInput): LabVerdict {
   if (input.goal === 'cost') {
     techniques.push('Smaller model size');
     why.push(
-      'The goal is cost, and replies are memory-bound: smaller weights cut the bytes read per reply.',
+      'The goal is cost. Smaller weights mean less memory read for each reply, so each reply costs less.',
     );
   }
 

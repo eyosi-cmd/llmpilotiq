@@ -48,10 +48,8 @@ Stack: React 19 + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`).
 - **Plain, simple language. No long jargon.** Short labels: "p95
   latency", "Output", "GPU use", "Cost per 1k tokens".
 - Use "Output" as the label for tokens per second, not "Throughput".
-  > **Known drift (2026-12-03):** the repo `src/App.tsx` still says
-  > "Throughput" in the KPI card and the models table header. The
-  > dashboard artifact was already fixed. Bringing the repo to "Output"
-  > is part of `specs/ask-pilot/ask-pilot-plan.md`.
+  > **Fixed (2026-12-03):** `src/App.tsx` says "Output" in the KPI card
+  > and the models table header, matching the dashboard artifact.
 - No paper names, venues, years, arXiv IDs, or citations anywhere in
   the UI. No performance numbers from research.
 - The banned marketing word the user banned on 2026-12-02 must not

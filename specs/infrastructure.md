@@ -30,6 +30,15 @@
   Build command `npm run build`, output directory `dist`, no env vars.
 - Live site serves whatever is on `main`; a push to `main` redeploys it.
 
+## Security headers
+
+`vercel.json` sets baseline response headers for every route:
+`X-Content-Type-Options`, `Referrer-Policy`, `Strict-Transport-Security`,
+`Permissions-Policy` (camera, microphone, and geolocation off), and a
+report-only `Content-Security-Policy` whose `connect-src` allows only the
+Pollinations text API. Switch the CSP to enforcing only after checking the
+reports.
+
 ## What does NOT exist (yet)
 
 - No backend, no API server, no database.
