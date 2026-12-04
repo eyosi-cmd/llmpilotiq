@@ -15,6 +15,10 @@ const RECOMMEND_SNIPPET = `export function recommend(input: LabInput): LabVerdic
   return buildVerdict(input);
 }`;
 
+const CARD = 'rounded-[14px] border border-line bg-white p-3 sm:p-3.5';
+const BTN = 'min-h-12 rounded-[10px] bg-accent px-4 py-2.5 font-bold text-white disabled:cursor-wait disabled:opacity-55';
+const BTN_SECONDARY = 'min-h-12 rounded-[10px] border border-line bg-white px-4 py-2.5 font-bold text-ink disabled:cursor-wait disabled:opacity-55';
+
 function Chart(): React.ReactElement {
   const max = 1100;
   const w = 640;
@@ -98,51 +102,70 @@ export default function App(): React.ReactElement {
         : live === 'offline'
           ? 'Offline: model not listed'
           : 'Checking model…';
-  const statusClass = live === 'live' ? 'live' : live === 'offline' ? 'offline' : live === 'limited' ? 'limited' : '';
+  const dotColor =
+    live === 'live' ? 'bg-ok' : live === 'offline' ? 'bg-bad' : live === 'limited' ? 'bg-warn' : 'bg-slate-400';
 
   return (
-    <div className="app">
-      <header className="header">
-        <div>
-          <div className="logo">
-            LLMPilot<span>IQ</span>
+    <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-3 pb-10 pt-4 sm:gap-3.5 sm:px-4 sm:pb-12 sm:pt-5">
+      <header className="flex flex-nowrap items-center justify-between gap-2 sm:flex-wrap sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="whitespace-nowrap text-[19px] font-extrabold tracking-tight sm:text-[22px]">
+            LLMPilot<span className="text-accent">IQ</span>
           </div>
-          <p className="tagline">Which inference config is best for this workload, and what will it cost?</p>
+          <p className="mt-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted sm:text-sm">
+            Which inference config is best for this workload, and what will it cost?
+          </p>
         </div>
-        <div className="status" aria-live="polite">
-          <span className={`dot ${statusClass}`} />
+        <div
+          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:text-[13px]"
+          aria-live="polite"
+        >
+          <span className={`h-[9px] w-[9px] rounded-full ${dotColor}`} />
           {statusLabel}
         </div>
       </header>
 
-      <section className="card" aria-label="Ask Pilot">
-        <h2>Ask Pilot — live model</h2>
-        <p className="lead">
+      <section className={CARD} aria-label="Ask Pilot">
+        <h2 className="mb-1 text-[17px] font-bold">Ask Pilot — live model</h2>
+        <p className="mb-3 text-sm text-muted">
           Model: {POLLINATIONS_MODEL} via Pollinations.ai. No API key, no sign-up. Status is live only when{' '}
           {POLLINATIONS_MODEL} is actually in the provider’s model list.
         </p>
         {live === 'offline' && (
-          <div className="notice">
+          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
             The model is offline right now: {POLLINATIONS_MODEL} was not in the provider’s model list. Try again
             later. No answer will be faked.
           </div>
         )}
         {live === 'limited' && (
-          <div className="notice">
+          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
             The daily limit was hit. No answer was faked. Try again later.
           </div>
         )}
-        <div className="chat-log">
-          {messages.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 14 }}>Ask about the dashboard numbers, or what to test first.</p>}
+        <div className="my-3 flex max-h-[52dvh] flex-col gap-2.5 overflow-y-auto pr-0.5">
+          {messages.length === 0 && (
+            <p className="text-sm text-muted">Ask about the dashboard numbers, or what to test first.</p>
+          )}
           {messages.map((m, i) => (
-            <div key={i} className={`msg ${m.role === 'pilot' ? 'pilot' : ''}`}>
+            <div
+              key={i}
+              className={`max-w-[96%] whitespace-pre-wrap rounded-xl border border-line px-3 py-2.5 text-sm ${
+                m.role === 'pilot' ? 'self-start bg-accent-soft' : 'self-end bg-slate-100'
+              }`}
+            >
               <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
-              {m.ms !== undefined && <div className="meta">Reply in {m.ms} ms · {POLLINATIONS_MODEL}</div>}
+              {m.ms !== undefined && (
+                <div className="mt-1.5 text-xs text-muted">
+                  Reply in {m.ms} ms · {POLLINATIONS_MODEL}
+                </div>
+              )}
             </div>
           ))}
         </div>
-        {chatError && <div className="notice">{chatError}</div>}
-        <div className="chat-row">
+        {chatError && (
+          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">{chatError}</div>
+        )}
+        <div className="flex items-stretch gap-2">
           <input
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
@@ -151,139 +174,158 @@ export default function App(): React.ReactElement {
             }}
             placeholder="Ask Pilot about this workload…"
             aria-label="Ask Pilot"
+            className="min-h-12 min-w-0 flex-1 rounded-[10px] border border-line px-3 py-2.5 text-base"
           />
-          <button type="button" className="btn" disabled={asking || live === 'offline'} onClick={() => void ask(question)}>
+          <button
+            type="button"
+            className={`${BTN} min-w-16 shrink-0`}
+            disabled={asking || live === 'offline'}
+            onClick={() => void ask(question)}
+          >
             {asking ? 'Asking…' : 'Ask'}
           </button>
         </div>
-        <div className="preset">
+        <div className="mt-2.5 flex flex-col flex-wrap gap-2 sm:flex-row">
           {PRESET_QUESTIONS.map((q) => (
-            <button key={q} type="button" onClick={() => void ask(q)} disabled={asking || live === 'offline'}>
+            <button
+              key={q}
+              type="button"
+              onClick={() => void ask(q)}
+              disabled={asking || live === 'offline'}
+              className="min-h-12 w-full rounded-[10px] border border-line bg-white p-3 text-left text-[13px] sm:min-h-0 sm:w-auto sm:rounded-full sm:px-2.5 sm:py-1.5 sm:text-xs"
+            >
               {q}
             </button>
           ))}
         </div>
-
+      </section>
 
       <section aria-label="Key metrics">
-        <div className="kpis">
-          <div className="kpi">
-            <div className="label">p95 latency</div>
-            <div className="value">{SAMPLE_KPIS.p95Ms} ms</div>
-            <div className="sub">24h, sample fleet</div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
+            <div className="text-xs text-muted">p95 latency</div>
+            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">{SAMPLE_KPIS.p95Ms} ms</div>
+            <div className="mt-0.5 text-xs text-muted">24h, sample fleet</div>
           </div>
-          <div className="kpi">
-            <div className="label">Throughput</div>
-            <div className="value">{SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s</div>
-            <div className="sub">Across the fleet</div>
+          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
+            <div className="text-xs text-muted">Throughput</div>
+            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">{SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s</div>
+            <div className="mt-0.5 text-xs text-muted">Across the fleet</div>
           </div>
-          <div className="kpi">
-            <div className="label">GPU utilization</div>
-            <div className="value">{SAMPLE_KPIS.gpuUtilPct}%</div>
-            <div className="sub">Fleet average, 3× H100 + 1× A10G</div>
+          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
+            <div className="text-xs text-muted">GPU utilization</div>
+            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">{SAMPLE_KPIS.gpuUtilPct}%</div>
+            <div className="mt-0.5 text-xs text-muted">Fleet average, 3× H100 + 1× A10G</div>
           </div>
-          <div className="kpi">
-            <div className="label">Cost per 1k tokens</div>
-            <div className="value">${SAMPLE_KPIS.costPer1k.toFixed(2)}</div>
-            <div className="sub">Sample fleet rate</div>
+          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
+            <div className="text-xs text-muted">Cost per 1k tokens</div>
+            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">${SAMPLE_KPIS.costPer1k.toFixed(2)}</div>
+            <div className="mt-0.5 text-xs text-muted">Sample fleet rate</div>
           </div>
         </div>
-        <p className="sample-note">
+        <p className="mt-2 text-xs text-muted">
           Sample fleet data for the dashboard. The only live data here is the model status and the Ask Pilot
           replies above.
         </p>
       </section>
 
-      <div className="grid2">
-        <section className="card" aria-label="Performance">
-          <h2>Performance, last 24h</h2>
-          <p className="lead">p95 latency in ms. Sample data.</p>
+      <div className="grid items-stretch gap-3.5 md:grid-cols-[1.4fr_1fr]">
+        <section className={CARD} aria-label="Performance">
+          <h2 className="mb-1 text-[17px] font-bold">Performance, last 24h</h2>
+          <p className="mb-3 text-sm text-muted">p95 latency in ms. Sample data.</p>
           <Chart />
         </section>
 
-        <section className="card" aria-label="GPU fleet">
-          <h2>GPU fleet</h2>
-          <p className="lead">3× H100 80GB + 1× A10G 24GB. Average 81.3%.</p>
+        <section className={CARD} aria-label="GPU fleet">
+          <h2 className="mb-1 text-[17px] font-bold">GPU fleet</h2>
+          <p className="mb-3 text-sm text-muted">3× H100 80GB + 1× A10G 24GB. Average 81.3%.</p>
           {GPU_FLEET.map((g) => (
-            <div key={g.name} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+            <div key={g.name} className="flex justify-between border-b border-line py-1.5 last:border-b-0">
               <span>
                 {g.name} · {g.model}
               </span>
               <span>
                 {g.utilPct}% · {g.tempC}°C ·{' '}
-                <span className={`pill ${g.status === 'Healthy' ? 'green' : 'amber'}`}>{g.status}</span>
+                <span
+                  className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${
+                    g.status === 'Healthy' ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'
+                  }`}
+                >
+                  {g.status}
+                </span>
               </span>
             </div>
           ))}
         </section>
       </div>
 
-      <section className="card" aria-label="Models">
-        <h2>Models</h2>
-        <p className="lead">Simple table. Sample data.</p>
-        <table>
+      <section className={CARD} aria-label="Models">
+        <h2 className="mb-1 text-[17px] font-bold">Models</h2>
+        <p className="mb-3 text-sm text-muted">Simple table. Sample data.</p>
+        <table className="w-full border-collapse text-sm">
           <thead>
             <tr>
-              <th>Model</th>
-              <th>Engine</th>
-              <th>p95</th>
-              <th>Throughput</th>
-              <th>Cost / 1k</th>
+              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Model</th>
+              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Engine</th>
+              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">p95</th>
+              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Throughput</th>
+              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Cost / 1k</th>
             </tr>
           </thead>
           <tbody>
             {MODELS.map((m) => (
               <tr key={m.name}>
-                <td>{m.name}</td>
-                <td>{m.engine}</td>
-                <td>{m.p95Ms} ms</td>
-                <td>{m.tokPerSec.toLocaleString()} tok/s</td>
-                <td>${m.costPer1k.toFixed(2)}</td>
+                <td className="border-b border-line px-1 py-2 text-left">{m.name}</td>
+                <td className="border-b border-line px-1 py-2 text-left">{m.engine}</td>
+                <td className="border-b border-line px-1 py-2 text-left">{m.p95Ms} ms</td>
+                <td className="border-b border-line px-1 py-2 text-left">{m.tokPerSec.toLocaleString()} tok/s</td>
+                <td className="border-b border-line px-1 py-2 text-left">${m.costPer1k.toFixed(2)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <h3 style={{ marginTop: 16, fontSize: 15 }}>Recommendations</h3>
-        <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
+        <h3 className="mt-4 text-[15px] font-bold">Recommendations</h3>
+        <ul className="my-2 pl-5">
           {RECOMMENDATIONS.map((r) => (
-            <li key={r.title} style={{ marginBottom: 6 }}>
+            <li key={r.title} className="mb-1.5">
               <strong>{r.title}:</strong> {r.detail}
             </li>
           ))}
         </ul>
       </section>
 
-      <section className="card" aria-label="Pipeline">
-        <h2>Full process — 7 steps</h2>
-        <p className="lead">Tap a step to see its exit gate. A step is done only when its gate passes.</p>
-        <div className="steps">
+      <section className={CARD} aria-label="Pipeline">
+        <h2 className="mb-1 text-[17px] font-bold">Full process — 7 steps</h2>
+        <p className="mb-3 text-sm text-muted">Tap a step to see its exit gate. A step is done only when its gate passes.</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 sm:gap-3">
           {PIPELINE.map((s) => (
             <button
               key={s.id}
               type="button"
-              className={`step ${s.id === activeStep ? 'active' : ''} ${doneSteps.has(s.id) ? 'done' : ''}`}
+              className={`rounded-xl border bg-white p-2 text-left text-ink sm:p-2.5 ${
+                s.id === activeStep ? 'border-accent bg-accent-soft' : doneSteps.has(s.id) ? 'border-ok' : 'border-line'
+              }`}
               onClick={() => setActiveStep(s.id)}
               aria-pressed={s.id === activeStep}
             >
-              <div className="num">
+              <div className="text-xs font-bold text-muted">
                 Step {s.id} {doneSteps.has(s.id) ? '· done' : ''}
               </div>
-              <div className="name">{s.name}</div>
+              <div className="mt-0.5 text-[13px] font-bold sm:text-sm">{s.name}</div>
             </button>
           ))}
         </div>
-        <div className="gate">
+        <div className="mt-3 rounded-[10px] bg-accent-soft p-3 text-sm">
           <strong>
             Step {step.id}: {step.name}
           </strong>
-          <p style={{ margin: '6px 0' }}>{step.what}</p>
-          <p style={{ margin: 0 }}>
+          <p className="my-1.5">{step.what}</p>
+          <p className="m-0">
             <strong>Exit gate:</strong> {step.exitGate}
           </p>
           <button
             type="button"
-            className="btn secondary"
-            style={{ marginTop: 10 }}
+            className={`${BTN_SECONDARY} mt-2.5`}
             onClick={() => setDoneSteps((prev) => new Set(prev).add(step.id))}
           >
             Mark exit gate passed
@@ -291,15 +333,15 @@ export default function App(): React.ReactElement {
         </div>
       </section>
 
-      <section className="card" aria-label="Config options">
-        <h2>Config options</h2>
-        <p className="lead">Plain config language only. Nothing here is a measured result from this prototype.</p>
-        <div className="config-grid">
+      <section className={CARD} aria-label="Config options">
+        <h2 className="mb-1 text-[17px] font-bold">Config options</h2>
+        <p className="mb-3 text-sm text-muted">Plain config language only. Nothing here is a measured result from this prototype.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
           {CONFIG_OPTIONS.map((o) => (
-            <article key={o.id} className="config-card">
-              <h3>{o.name}</h3>
-              <p>{o.what}</p>
-              <p>
+            <article key={o.id} className="rounded-xl border border-line p-3.5">
+              <h3 className="mb-1 text-[15px] font-bold">{o.name}</h3>
+              <p className="my-1.5 text-sm text-muted">{o.what}</p>
+              <p className="text-sm">
                 <strong>Use when:</strong> {o.useWhen}
               </p>
             </article>
@@ -307,13 +349,13 @@ export default function App(): React.ReactElement {
         </div>
       </section>
 
-      <section className="card" aria-label="Optimizer lab">
-        <h2>Optimizer Lab</h2>
-        <p className="lead">Move the sliders. The verdict follows the config rules.</p>
-        <div className="lab-grid">
+      <section className={CARD} aria-label="Optimizer lab">
+        <h2 className="mb-1 text-[17px] font-bold">Optimizer Lab</h2>
+        <p className="mb-3 text-sm text-muted">Move the sliders. The verdict follows the config rules.</p>
+        <div className="grid items-stretch gap-3.5 sm:grid-cols-2">
           <div>
-            <div className="field">
-              <label>
+            <div className="mb-3.5">
+              <label className="flex justify-between text-[13px] font-semibold">
                 <span>Prompt length</span>
                 <span>{lab.promptTokens.toLocaleString()} tokens</span>
               </label>
@@ -324,10 +366,11 @@ export default function App(): React.ReactElement {
                 step={128}
                 value={lab.promptTokens}
                 onChange={(e) => setLab({ ...lab, promptTokens: Number(e.target.value) })}
+                className="w-full"
               />
             </div>
-            <div className="field">
-              <label>
+            <div className="mb-3.5">
+              <label className="flex justify-between text-[13px] font-semibold">
                 <span>Shared prefix</span>
                 <span>{lab.sharedPrefixPct}%</span>
               </label>
@@ -337,10 +380,11 @@ export default function App(): React.ReactElement {
                 max={100}
                 value={lab.sharedPrefixPct}
                 onChange={(e) => setLab({ ...lab, sharedPrefixPct: Number(e.target.value) })}
+                className="w-full"
               />
             </div>
-            <div className="field">
-              <label>
+            <div className="mb-3.5">
+              <label className="flex justify-between text-[13px] font-semibold">
                 <span>Output spread</span>
                 <span>{lab.outputSpread}/100</span>
               </label>
@@ -350,10 +394,11 @@ export default function App(): React.ReactElement {
                 max={100}
                 value={lab.outputSpread}
                 onChange={(e) => setLab({ ...lab, outputSpread: Number(e.target.value) })}
+                className="w-full"
               />
             </div>
-            <div className="field">
-              <label>
+            <div className="mb-3.5">
+              <label className="flex justify-between text-[13px] font-semibold">
                 <span>Concurrency</span>
                 <span>{lab.concurrency} requests</span>
               </label>
@@ -363,14 +408,18 @@ export default function App(): React.ReactElement {
                 max={128}
                 value={lab.concurrency}
                 onChange={(e) => setLab({ ...lab, concurrency: Number(e.target.value) })}
+                className="w-full"
               />
             </div>
-            <div className="field">
-              <label htmlFor="goal">Goal</label>
+            <div className="mb-3.5">
+              <label htmlFor="goal" className="flex justify-between text-[13px] font-semibold">
+                Goal
+              </label>
               <select
                 id="goal"
                 value={lab.goal}
                 onChange={(e) => setLab({ ...lab, goal: e.target.value as Goal })}
+                className="w-full rounded-lg border border-line bg-white p-2"
               >
                 <option value="latency">Lowest latency</option>
                 <option value="throughput">Highest throughput</option>
@@ -378,35 +427,33 @@ export default function App(): React.ReactElement {
               </select>
             </div>
           </div>
-          <div className="verdict">
-            <h3>{verdict.headline}</h3>
-            <ul>
+          <div className="rounded-xl bg-accent-soft p-3.5">
+            <h3 className="mb-2 font-bold">{verdict.headline}</h3>
+            <ul className="my-2 pl-5">
               {verdict.techniques.map((t) => (
                 <li key={t}>{t}</li>
               ))}
             </ul>
             {verdict.why.map((w) => (
-              <p key={w} style={{ fontSize: 14, margin: '6px 0' }}>
+              <p key={w} className="my-1.5 text-sm">
                 {w}
               </p>
             ))}
-            <p style={{ fontSize: 13, color: 'var(--muted)' }}>{verdict.estimatedEffect}</p>
-            <p style={{ fontSize: 14 }}>
+            <p className="text-[13px] text-muted">{verdict.estimatedEffect}</p>
+            <p className="text-sm">
               <strong>Config:</strong> {verdict.config.batching} · {verdict.config.prefill} · {verdict.config.cache} ·{' '}
               {verdict.config.quantization} · {verdict.config.decoding}
             </p>
           </div>
         </div>
-        <h3 style={{ marginTop: 16, fontSize: 15 }}>The typed function behind this verdict</h3>
-        <pre>{RECOMMEND_SNIPPET}</pre>
-        <p style={{ fontSize: 13, color: 'var(--muted)' }}>
+        <h3 className="mt-4 text-[15px] font-bold">The typed function behind this verdict</h3>
+        <pre className="overflow-x-auto rounded-[10px] bg-ink p-3 text-xs text-[#e8f0fe]">{RECOMMEND_SNIPPET}</pre>
+        <p className="text-[13px] text-muted">
           Full source: <code>src/lib/recommend.ts</code> — <code>recommend(input: LabInput): LabVerdict</code>.
         </p>
       </section>
 
-      </section>
-
-      <footer className="footer">
+      <footer className="mt-6 text-[13px] text-muted">
         LLMPilotIQ 0.1.0 · Inference Performance Lab · No billing · Verdicts are rule-based estimates,
         not measured benchmarks. Dashboard KPIs are sample fleet data.
       </footer>
