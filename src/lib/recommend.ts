@@ -1,51 +1,55 @@
 import type { Goal, LabInput, LabVerdict } from './types';
 
 /**
- * Rule-based recommendation from the papers in src/lib/research.ts.
- * This is a heuristic over the workload profile, not a measured
- * benchmark. Every rule maps to a paper's stated trigger condition.
+ * Rule-based recommendation from the background research module
+ * (src/lib/researchBackground.ts). The thresholds below are unchanged:
+ * prefix cache at 60%+ shared prefix (30%+ for paged KV cache),
+ * chunked prefill at 2,048+ tokens with 16+ concurrency, speculative
+ * decoding only at 32 or fewer concurrent requests. This is a heuristic
+ * over the workload profile, not a measured benchmark. The UI and any
+ * reply must use plain config language only — never name papers.
  */
 export function recommend(input: LabInput): LabVerdict {
-  const techniques: string[] = ['Continuous batching (Orca)'];
+  const techniques: string[] = ['Continuous batching'];
   const why: string[] = [
     'Continuous batching is the default in every modern serving engine, so it is the baseline, not the differentiator.',
   ];
 
   if (input.promptTokens >= 1024) {
-    techniques.push('FlashAttention');
+    techniques.push('Fast attention');
     why.push(
-      `Prompts average ${input.promptTokens} tokens, so attention is memory-bound. FlashAttention avoids writing the N×N matrix to HBM.`,
+      `Prompts average ${input.promptTokens} tokens, so attention is memory-bound. Fast attention avoids writing the full attention matrix to slow memory.`,
     );
   }
 
   if (input.sharedPrefixPct >= 60) {
-    techniques.push('RadixAttention / prefix cache (SGLang)');
+    techniques.push('Prefix cache');
     why.push(
-      `${input.sharedPrefixPct}% of prompt tokens are shared, so a radix-tree KV cache reuses work instead of recomputing it.`,
+      `${input.sharedPrefixPct}% of prompt tokens are shared, so a prefix cache reuses work instead of recomputing it.`,
     );
   } else if (input.sharedPrefixPct >= 30) {
-    techniques.push('PagedAttention KV sharing (vLLM)');
+    techniques.push('Paged KV cache');
     why.push(
-      `${input.sharedPrefixPct}% shared prefix is worth sharing, but not enough to make a radix tree the first choice.`,
+      `${input.sharedPrefixPct}% shared prefix is worth sharing, but not enough to make prefix cache the first choice.`,
     );
   }
 
   if (input.outputSpread >= 60) {
-    techniques.push('Continuous batching, tuned (Orca)');
+    techniques.push('Continuous batching, tuned');
     why.push(
-      `Output lengths vary a lot (spread ${input.outputSpread}/100), so static batching would block short requests behind long ones.`,
+      `Output lengths vary a lot (spread ${input.outputSpread}/100), so fixed batching would block short requests behind long ones.`,
     );
   }
 
   if (input.promptTokens >= 2048 && input.concurrency >= 16) {
-    techniques.push('Chunked prefill (Sarathi-Serve)');
+    techniques.push('Chunked prefill, 512-token chunks');
     why.push(
-      `Long prompts (${input.promptTokens} tokens) arriving at concurrency ${input.concurrency} stall decodes unless prefill is chunked.`,
+      `Long prompts (${input.promptTokens} tokens) arriving at concurrency ${input.concurrency} stall decodes unless prefill is chunked into 512-token pieces.`,
     );
   }
 
   if (input.goal === 'cost') {
-    techniques.push('AWQ INT4 (MLSys ’24)');
+    techniques.push('INT4 quantization');
     why.push(
       'The goal is cost, and decode is memory-bound: INT4 weights cut the bytes read per token.',
     );
@@ -77,9 +81,9 @@ export function recommend(input: LabInput): LabVerdict {
           : 'Full prefill',
       cache:
         input.sharedPrefixPct >= 60
-          ? 'Radix tree, longest-prefix-first scheduling'
-          : 'PagedAttention blocks, KV sharing on',
-      quantization: input.goal === 'cost' ? 'AWQ INT4 (W4A16)' : 'FP16',
+          ? 'Prefix cache, longest-prefix-first scheduling'
+          : 'Paged KV cache blocks, sharing on',
+      quantization: input.goal === 'cost' ? 'INT4 quantization (W4A16)' : 'FP16',
       decoding:
         input.goal === 'latency' && input.concurrency <= 32
           ? 'Speculative decoding, small draft model'

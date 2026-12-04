@@ -41,6 +41,9 @@ textarea {
   max-width: 1080px;
   margin: 0 auto;
   padding: 20px 16px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .header {
@@ -98,12 +101,49 @@ textarea {
   background: var(--amber);
 }
 
+@media (max-width: 640px) {
+  .header {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .header > div:first-child {
+    min-width: 0;
+    flex: 1;
+  }
+  .logo {
+    font-size: 19px;
+    white-space: nowrap;
+  }
+  .tagline {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .status {
+    flex-shrink: 0;
+    font-size: 12px;
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 400px) {
+  .logo {
+    font-size: 18px;
+  }
+  .status {
+    font-size: 11px;
+    padding: 6px 8px;
+    gap: 6px;
+  }
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 16px;
-  margin-top: 16px;
+  padding: 14px;
+  margin-top: 0;
 }
 
 .card h2 {
@@ -128,6 +168,9 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 14px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .kpi .label {
@@ -156,16 +199,35 @@ textarea {
 .grid2 {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
-  gap: 16px;
-  align-items: start;
+  gap: 14px;
+  align-items: stretch;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
+  .app {
+    padding: 14px 12px 40px;
+    gap: 12px;
+  }
   .kpis {
     grid-template-columns: repeat(2, 1fr);
   }
   .grid2 {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 400px) {
+  .app {
+    padding: 12px 10px 32px;
+  }
+  .card {
+    padding: 12px;
+  }
+  .kpi {
+    padding: 10px;
+  }
+  .kpi .value {
+    font-size: 20px;
   }
 }
 
@@ -191,12 +253,26 @@ th {
 .steps {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 8px;
+  gap: 12px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .steps {
     grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (max-width: 400px) {
+  .steps {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .step {
+    padding: 8px;
+  }
+  .step .name {
+    font-size: 13px;
   }
 }
 
@@ -257,41 +333,30 @@ th {
   color: var(--amber);
 }
 
-.research-grid {
+.config-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 12px;
 }
 
-@media (max-width: 760px) {
-  .research-grid {
+@media (max-width: 640px) {
+  .config-grid {
     grid-template-columns: 1fr;
   }
 }
 
-.research-card {
+.config-card {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px;
 }
 
-.research-card h3 {
+.config-card h3 {
   margin: 0 0 4px;
   font-size: 15px;
 }
 
-.research-card .venue {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.research-card .number {
-  font-weight: 700;
-  font-size: 14px;
-  margin: 8px 0;
-}
-
-.research-card p {
+.config-card p {
   font-size: 14px;
   color: var(--muted);
   margin: 6px 0;
@@ -300,10 +365,11 @@ th {
 .lab-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 14px;
+  align-items: stretch;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .lab-grid {
     grid-template-columns: 1fr;
   }
@@ -361,6 +427,11 @@ pre {
   flex-direction: column;
   gap: 10px;
   margin: 12px 0;
+  max-height: 52dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+  padding-right: 2px;
 }
 
 .msg {
@@ -369,6 +440,13 @@ pre {
   padding: 10px 12px;
   font-size: 14px;
   white-space: pre-wrap;
+  max-width: 96%;
+  align-self: flex-start;
+}
+
+.msg:not(.pilot) {
+  align-self: flex-end;
+  background: #f1f5f9;
 }
 
 .msg.pilot {
@@ -384,13 +462,23 @@ pre {
 .chat-row {
   display: flex;
   gap: 8px;
+  align-items: stretch;
 }
 
 .chat-row input {
   flex: 1;
-  padding: 10px;
+  min-width: 0;
+  font-size: 16px;
+  min-height: 48px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
+}
+
+.chat-row .btn {
+  min-height: 48px;
+  min-width: 64px;
+  flex-shrink: 0;
 }
 
 .btn {
@@ -428,6 +516,22 @@ pre {
   padding: 6px 10px;
   font-size: 12px;
   cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .preset {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+  .preset button {
+    width: 100%;
+    min-height: 48px;
+    text-align: left;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 13px;
+    white-space: normal;
+  }
 }
 
 .notice {

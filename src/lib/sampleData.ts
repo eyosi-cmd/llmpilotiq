@@ -33,7 +33,7 @@ export const CHART_24H: number[] = [
 
 export const RECOMMENDATIONS: { title: string; detail: string }[] = [
   {
-    title: 'Enable RadixAttention',
+    title: 'Enable prefix cache',
     detail: '72% of prompts share a system prompt. Reusing that prefix cuts first-token time instead of recomputing it.',
   },
   {
@@ -41,7 +41,7 @@ export const RECOMMENDATIONS: { title: string; detail: string }[] = [
     detail: 'Long prompts stall decodes today. 512-token chunks keep time-between-tokens steady.',
   },
   {
-    title: 'Try AWQ INT4 for the 8B model',
+    title: 'Try INT4 quantization for the 8B model',
     detail: 'Decode is memory-bound here. INT4 weights cut bytes read per token and lower cost per 1k.',
   },
 ];

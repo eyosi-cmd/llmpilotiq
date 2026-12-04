@@ -34,7 +34,11 @@ export interface PipelineStep {
   exitGate: string;
 }
 
-export interface ResearchCard {
+/**
+ * Background-only research record. Lives in src/lib/researchBackground.ts
+ * and is never rendered in the UI or quoted in a reply.
+ */
+export interface BackgroundResearchCard {
   id: string;
   name: string;
   venue: string;

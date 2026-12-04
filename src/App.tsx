@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ChatMessage, Goal, LabInput, LiveStatus } from './lib/types';
-import { PIPELINE, RESEARCH } from './lib/research';
+import { PIPELINE } from './lib/pipeline';
+import { CONFIG_OPTIONS } from './lib/configOptions';
+import { PILOT_SYSTEM_PROMPT } from './lib/researchBackground';
 import { recommend } from './lib/recommend';
 import { askPilot, checkLive, POLLINATIONS_MODEL } from './lib/pollinations';
 import { CHART_24H, GPU_FLEET, MODELS, PRESET_QUESTIONS, RECOMMENDATIONS, SAMPLE_KPIS } from './lib/sampleData';
 
 const RECOMMEND_SNIPPET = `export function recommend(input: LabInput): LabVerdict {
-  // Rules from the papers in src/lib/research.ts.
-  // Shared prefix >= 60% -> RadixAttention (SGLang, up to 6.4x).
-  // Long prompt + high concurrency -> chunked prefill (Sarathi).
-  // Goal = cost -> AWQ INT4. Goal = latency -> speculative decoding.
+  // Plain config rules. Thresholds live in src/lib/recommend.ts.
+  // Shared prefix >= 60% -> prefix cache (>= 30% -> paged KV cache).
+  // Long prompt + high concurrency -> chunked prefill, 512-token chunks.
+  // Goal = cost -> INT4 quantization. Goal = latency -> speculative decoding.
   return buildVerdict(input);
 }`;
 
@@ -66,9 +68,9 @@ export default function App(): React.ReactElement {
       setQuestion('');
       const controller = new AbortController();
       const context =
-        `You are Pilot, the LLMPilotIQ assistant. Dashboard now: p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
+        `${PILOT_SYSTEM_PROMPT} Dashboard now: p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
         `throughput ${SAMPLE_KPIS.tokPerSec} tok/s, GPU ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k} per 1k tokens. ` +
-        `Fleet: 3x H100 + 1x A10G. Answer in 3 short sentences or fewer, with one concrete test to run. Question: ${q}`;
+        `Fleet: 3x H100 + 1x A10G. Question: ${q}`;
       try {
         const result = await askPilot(context, controller.signal);
         if (result.limited) setLive('limited');
@@ -78,7 +80,7 @@ export default function App(): React.ReactElement {
         setLive('offline');
         setMessages((prev) => [
           ...prev,
-          { role: 'pilot', text: 'Could not reach the free model. Check your connection and try again. No answer was faked.' },
+          { role: 'pilot', text: 'Could not reach the model. Check your connection and try again. No answer was faked.' },
         ]);
       } finally {
         setAsking(false);
@@ -92,10 +94,10 @@ export default function App(): React.ReactElement {
     live === 'live'
       ? 'Live: openai-fast'
       : live === 'limited'
-        ? 'Free limit hit'
+        ? 'Daily limit hit'
         : live === 'offline'
-          ? 'Offline: free model not listed'
-          : 'Checking free model…';
+          ? 'Offline: model not listed'
+          : 'Checking model…';
   const statusClass = live === 'live' ? 'live' : live === 'offline' ? 'offline' : live === 'limited' ? 'limited' : '';
 
   return (
@@ -113,8 +115,58 @@ export default function App(): React.ReactElement {
         </div>
       </header>
 
+      <section className="card" aria-label="Ask Pilot">
+        <h2>Ask Pilot — live model</h2>
+        <p className="lead">
+          Model: {POLLINATIONS_MODEL} via Pollinations.ai. No API key, no sign-up. Status is live only when{' '}
+          {POLLINATIONS_MODEL} is actually in the provider’s model list.
+        </p>
+        {live === 'offline' && (
+          <div className="notice">
+            The model is offline right now: {POLLINATIONS_MODEL} was not in the provider’s model list. Try again
+            later. No answer will be faked.
+          </div>
+        )}
+        {live === 'limited' && (
+          <div className="notice">
+            The daily limit was hit. No answer was faked. Try again later.
+          </div>
+        )}
+        <div className="chat-log">
+          {messages.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 14 }}>Ask about the dashboard numbers, or what to test first.</p>}
+          {messages.map((m, i) => (
+            <div key={i} className={`msg ${m.role === 'pilot' ? 'pilot' : ''}`}>
+              <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
+              {m.ms !== undefined && <div className="meta">Reply in {m.ms} ms · {POLLINATIONS_MODEL}</div>}
+            </div>
+          ))}
+        </div>
+        {chatError && <div className="notice">{chatError}</div>}
+        <div className="chat-row">
+          <input
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void ask(question);
+            }}
+            placeholder="Ask Pilot about this workload…"
+            aria-label="Ask Pilot"
+          />
+          <button type="button" className="btn" disabled={asking || live === 'offline'} onClick={() => void ask(question)}>
+            {asking ? 'Asking…' : 'Ask'}
+          </button>
+        </div>
+        <div className="preset">
+          {PRESET_QUESTIONS.map((q) => (
+            <button key={q} type="button" onClick={() => void ask(q)} disabled={asking || live === 'offline'}>
+              {q}
+            </button>
+          ))}
+        </div>
+
+
       <section aria-label="Key metrics">
-        <div className="kpis" style={{ marginTop: 16 }}>
+        <div className="kpis">
           <div className="kpi">
             <div className="label">p95 latency</div>
             <div className="value">{SAMPLE_KPIS.p95Ms} ms</div>
@@ -137,8 +189,8 @@ export default function App(): React.ReactElement {
           </div>
         </div>
         <p className="sample-note">
-          Sample fleet data for the dashboard. The only live data here is the free-model status above and the Ask Pilot
-          replies below.
+          Sample fleet data for the dashboard. The only live data here is the model status and the Ask Pilot
+          replies above.
         </p>
       </section>
 
@@ -239,24 +291,17 @@ export default function App(): React.ReactElement {
         </div>
       </section>
 
-      <section className="card" aria-label="Research optimizer">
-        <h2>Research Optimizer</h2>
-        <p className="lead">
-          Each number is quoted from the paper abstract. Nothing here is a measured result from this prototype.
-        </p>
-        <div className="research-grid">
-          {RESEARCH.map((r) => (
-            <article key={r.id} className="research-card">
-              <h3>{r.name}</h3>
-              <div className="venue">{r.venue}</div>
-              <p>{r.idea}</p>
-              <div className="number">{r.paperNumber}</div>
+      <section className="card" aria-label="Config options">
+        <h2>Config options</h2>
+        <p className="lead">Plain config language only. Nothing here is a measured result from this prototype.</p>
+        <div className="config-grid">
+          {CONFIG_OPTIONS.map((o) => (
+            <article key={o.id} className="config-card">
+              <h3>{o.name}</h3>
+              <p>{o.what}</p>
               <p>
-                <strong>Use when:</strong> {r.trigger}
+                <strong>Use when:</strong> {o.useWhen}
               </p>
-              <a href={r.sourceUrl} target="_blank" rel="noreferrer">
-                {r.sourceLabel} ↗
-              </a>
             </article>
           ))}
         </div>
@@ -264,7 +309,7 @@ export default function App(): React.ReactElement {
 
       <section className="card" aria-label="Optimizer lab">
         <h2>Optimizer Lab</h2>
-        <p className="lead">Move the sliders. The verdict follows the papers’ trigger rules.</p>
+        <p className="lead">Move the sliders. The verdict follows the config rules.</p>
         <div className="lab-grid">
           <div>
             <div className="field">
@@ -359,59 +404,11 @@ export default function App(): React.ReactElement {
         </p>
       </section>
 
-      <section className="card" aria-label="Ask Pilot">
-        <h2>Ask Pilot — live free model</h2>
-        <p className="lead">
-          Model: {POLLINATIONS_MODEL} via Pollinations.ai. No API key, no sign-up. Status is live only when{' '}
-          {POLLINATIONS_MODEL} is actually in the provider’s model list.
-        </p>
-        {live === 'offline' && (
-          <div className="notice">
-            The free model is offline right now: {POLLINATIONS_MODEL} was not in the provider’s model list. Try again
-            later. No answer will be faked.
-          </div>
-        )}
-        {live === 'limited' && (
-          <div className="notice">
-            The free Pollinations tier hit its daily limit. No answer was faked. Try again later.
-          </div>
-        )}
-        <div className="chat-log">
-          {messages.length === 0 && <p style={{ color: 'var(--muted)', fontSize: 14 }}>Ask about the dashboard numbers, or what to test first.</p>}
-          {messages.map((m, i) => (
-            <div key={i} className={`msg ${m.role === 'pilot' ? 'pilot' : ''}`}>
-              <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
-              {m.ms !== undefined && <div className="meta">Reply in {m.ms} ms · {POLLINATIONS_MODEL}</div>}
-            </div>
-          ))}
-        </div>
-        {chatError && <div className="notice">{chatError}</div>}
-        <div className="chat-row">
-          <input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void ask(question);
-            }}
-            placeholder="Ask Pilot about this workload…"
-            aria-label="Ask Pilot"
-          />
-          <button type="button" className="btn" disabled={asking || live === 'offline'} onClick={() => void ask(question)}>
-            {asking ? 'Asking…' : 'Ask'}
-          </button>
-        </div>
-        <div className="preset">
-          {PRESET_QUESTIONS.map((q) => (
-            <button key={q} type="button" onClick={() => void ask(q)} disabled={asking || live === 'offline'}>
-              {q}
-            </button>
-          ))}
-        </div>
       </section>
 
       <footer className="footer">
-        LLMPilotIQ 0.1.0 · Inference Performance Lab · Free to run · No billing · Paper numbers are quoted from the
-        papers, not measured here. Dashboard KPIs are sample fleet data.
+        LLMPilotIQ 0.1.0 · Inference Performance Lab · No billing · Verdicts are rule-based estimates,
+        not measured benchmarks. Dashboard KPIs are sample fleet data.
       </footer>
     </div>
   );
