@@ -178,10 +178,10 @@ export default function App(): React.ReactElement {
     <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-3 pb-10 pt-4 sm:gap-3.5 sm:px-4 sm:pb-12 sm:pt-5">
       <header className="flex flex-nowrap items-center justify-between gap-2 sm:flex-wrap sm:gap-3">
         <div className="min-w-0 flex-1">
-          <div className="whitespace-nowrap text-[19px] font-extrabold tracking-tight sm:text-[22px]">
-            LLMPilot<span className="text-accent">IQ</span>
+          <div className="text-[19px] font-extrabold leading-tight tracking-tight sm:text-[22px]">
+            Speed &amp; cost helper
           </div>
-          <p className="mt-1 overflow-hidden text-ellipsis whitespace-nowrap text-xs text-muted sm:text-sm">
+          <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
             Which inference config is best for this workload, and what will it cost?
           </p>
         </div>
@@ -528,7 +528,14 @@ export default function App(): React.ReactElement {
           </div>
         </div>
         <h3 className="mt-4 text-[15px] font-bold">The typed function behind this verdict</h3>
-        <pre className="overflow-x-auto rounded-[10px] bg-ink p-3 text-xs text-[#e8f0fe]">{RECOMMEND_SNIPPET}</pre>
+        <div
+          className="max-w-full overflow-x-auto rounded-[10px] bg-ink"
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
+        >
+          <pre className="w-max min-w-full whitespace-pre p-3 text-xs leading-relaxed text-[#e8f0fe]">
+            {RECOMMEND_SNIPPET}
+          </pre>
+        </div>
         <p className="text-[13px] text-muted">
           Full source: <code>src/lib/recommend.ts</code> — <code>recommend(input: LabInput): LabVerdict</code>.
         </p>
