@@ -136,7 +136,7 @@ export default function App(): React.ReactElement {
         }
         const finalText =
           !result.ok && result.retryable && attempts >= 3
-            ? `The model is still busy after 3 retries. It allows about one reply every ${result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS} seconds. Your question is back in the box — tap Ask to resend. No answer was faked.`
+            ? `The model is still busy. Try again shortly.`
             : result.text;
         setMessages((prev) => [...prev, { role: 'pilot', text: finalText, ms: result.ms }]);
         if (!result.ok) {
@@ -150,7 +150,7 @@ export default function App(): React.ReactElement {
         setQuestion(q);
         setMessages((prev) => [
           ...prev,
-          { role: 'pilot', text: 'Could not reach the model. Check your connection and try again. No answer was faked.' },
+          { role: 'pilot', text: 'Could not reach the model. Check your connection and try again.' },
         ]);
       } finally {
         setRetryCountdown(null);
@@ -182,7 +182,7 @@ export default function App(): React.ReactElement {
             LLMPilotIQ
           </div>
           <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
-            Inference Performance Lab · Find the right configuration for every workload.
+            Inference performance and configuration
           </p>
         </div>
         <div
@@ -203,30 +203,26 @@ export default function App(): React.ReactElement {
       <section id="copilot" className={CARD} aria-label="Ask Pilot">
         <h2 className="mb-1 text-[17px] font-bold">Ask Pilot — live model</h2>
         <p className="mb-3 text-sm text-muted">
-          Model: {POLLINATIONS_MODEL} via Pollinations.ai. No API key, no sign-up. Status is live only when{' '}
-          {POLLINATIONS_MODEL} is actually in the provider’s model list. About one reply every 45 seconds per
-          network.
+          {POLLINATIONS_MODEL} · Pollinations.ai · Rate limit: approximately one reply every 45 seconds.
         </p>
         {live === 'offline' && (
           <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
-            The model is offline right now: {POLLINATIONS_MODEL} was not in the provider’s model list. Try again
-            later. No answer will be faked.
+            {POLLINATIONS_MODEL} is unavailable. Try again later.
           </div>
         )}
         {live === 'limited' && limitKind === 'rate' && (
           <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
-            The model is busy right now. It allows about one reply every 45 seconds. No answer was faked. Your
-            question is back in the box — tap Ask to resend.
+            Rate limit reached. Try again in a moment.
           </div>
         )}
         {live === 'limited' && limitKind !== 'rate' && (
           <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
-            The daily limit was hit. No answer was faked. Try again later.
+            Daily limit reached. Try again later.
           </div>
         )}
         <div className="my-3 flex max-h-[52dvh] flex-col gap-2.5 overflow-y-auto pr-0.5">
           {messages.length === 0 && (
-            <p className="text-sm text-muted">Ask about the dashboard numbers, or what to test first.</p>
+            <p className="text-sm text-muted">Ask about performance or configuration.</p>
           )}
           {messages.map((m, i) => (
             <div
@@ -311,8 +307,7 @@ export default function App(): React.ReactElement {
           </div>
         </div>
         <p className="mt-2 text-xs text-muted">
-          Sample fleet data for the dashboard. The only live data here is the model status and the Ask Pilot
-          replies above.
+          Dashboard metrics are illustrative. Ask Pilot status and replies are live.
         </p>
       </section>
 
@@ -348,7 +343,7 @@ export default function App(): React.ReactElement {
 
       <section id="models" className={CARD} aria-label="Models">
         <h2 className="mb-1 text-[17px] font-bold">Models</h2>
-        <p className="mb-3 text-sm text-muted">Simple table. Sample data.</p>
+        <p className="mb-3 text-sm text-muted">Sample data</p>
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr>
@@ -383,7 +378,7 @@ export default function App(): React.ReactElement {
 
       <section id="pipeline" className={CARD} aria-label="Pipeline">
         <h2 className="mb-1 text-[17px] font-bold">Full process — 7 steps</h2>
-        <p className="mb-3 text-sm text-muted">Tap a step to see its exit gate. A step is done only when its gate passes.</p>
+        <p className="mb-3 text-sm text-muted">Select a step to view its completion criteria.</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 sm:gap-3">
           {PIPELINE.map((s) => (
             <button
@@ -422,7 +417,7 @@ export default function App(): React.ReactElement {
 
       <section className={CARD} aria-label="Config options">
         <h2 className="mb-1 text-[17px] font-bold">Config options</h2>
-        <p className="mb-3 text-sm text-muted">Plain config language only. Nothing here is a measured result from this prototype.</p>
+        <p className="mb-3 text-sm text-muted">Configuration options and use cases.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {CONFIG_OPTIONS.map((o) => (
             <article key={o.id} className="rounded-xl border border-line p-3.5">
@@ -438,7 +433,7 @@ export default function App(): React.ReactElement {
 
       <section id="optimizer" className={CARD} aria-label="Optimizer lab">
         <h2 className="mb-1 text-[17px] font-bold">Optimizer Lab</h2>
-        <p className="mb-3 text-sm text-muted">Move the sliders. The verdict follows the config rules.</p>
+        <p className="mb-3 text-sm text-muted">Adjust the inputs to see the recommended configuration.</p>
         <div className="grid items-stretch gap-3.5 sm:grid-cols-2">
           <div>
             <div className="mb-3.5">
@@ -548,8 +543,7 @@ export default function App(): React.ReactElement {
       </section>
 
       <footer className="mt-6 text-[13px] text-muted">
-        LLMPilotIQ 0.1.0 · Inference Performance Lab · No billing · Verdicts are rule-based estimates,
-        not measured benchmarks. Dashboard KPIs are sample fleet data.
+        LLMPilotIQ 0.1.0 · Inference Performance Lab · Rule-based recommendations · Sample dashboard metrics.
       </footer>
     </div>
   );
