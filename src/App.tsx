@@ -194,7 +194,13 @@ export default function App(): React.ReactElement {
         </div>
       </header>
 
-      <section className={CARD} aria-label="Ask Pilot">
+      <nav className="workspace-nav" aria-label="Primary navigation">
+        <a className="nav-brand" href="#overview"><span className="brand-mark">L</span><span>LLMPilotIQ<small>INFERENCE PERFORMANCE LAB</small></span></a>
+        <div className="nav-links"><a href="#overview">Overview</a><a href="#performance">Performance</a><a href="#pipeline">Workflow</a><a href="#optimizer">Optimizer lab</a><a href="#copilot">Ask Pilot</a></div>
+        <span className="workspace-pill"><span className="workspace-dot" /> Workspace</span>
+      </nav>
+
+      <section id="copilot" className={CARD} aria-label="Ask Pilot">
         <h2 className="mb-1 text-[17px] font-bold">Ask Pilot — live model</h2>
         <p className="mb-3 text-sm text-muted">
           Model: {POLLINATIONS_MODEL} via Pollinations.ai. No API key, no sign-up. Status is live only when{' '}
