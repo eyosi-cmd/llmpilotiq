@@ -113,3 +113,60 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior:auto !important; transition:none !important; }
 }
+
+
+/* Alignment and responsive layout refinements */
+#root > div { width:100%; margin-inline:auto; }
+.workspace-nav { min-height:68px; }
+.nav-links { flex:1; min-width:0; }
+.nav-links a { white-space:nowrap; }
+#root section[aria-label] { min-width:0; }
+#root section[aria-label="Key metrics"] > div {
+  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px;
+}
+#root section[aria-label="Key metrics"] > div > div {
+  min-width:0; min-height:122px; display:flex; flex-direction:column; justify-content:space-between;
+}
+#root section[aria-label="Key metrics"] > div > div > div:last-child { line-height:1.4; }
+#root section[aria-label="GPU fleet"] > div {
+  display:flex; flex-direction:column; gap:0;
+}
+#root section[aria-label="GPU fleet"] > div > div {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+#root section[aria-label="GPU fleet"] > div > div > span:last-child {
+  display:flex; align-items:center; justify-content:flex-end; gap:7px; white-space:nowrap;
+}
+#root section[aria-label="Performance"] svg { display:block; min-height:150px; }
+#root section[aria-label="Models"] { min-width:0; }
+#root section[aria-label="Models"] table { width:100%; }
+#root section[aria-label="Pipeline"] > div:first-of-type { align-items:stretch; }
+#root section[aria-label="Pipeline"] button { height:100%; min-height:78px; }
+#root section[aria-label="Optimizer lab"] label { gap:12px; align-items:center; }
+#root section[aria-label="Optimizer lab"] label span:last-child { text-align:right; white-space:nowrap; }
+#root section[aria-label="Ask Pilot"] input { min-width:0; }
+#root section[aria-label="Ask Pilot"] > div[ class*="max-h"] { min-height:48px; }
+#root footer { line-height:1.6; }
+
+@media (max-width: 900px) {
+  .workspace-nav { flex-wrap:wrap; }
+  .nav-links { order:3; flex-basis:100%; justify-content:flex-start; overflow-x:auto; padding:5px 0; }
+  #root section[aria-label="Key metrics"] > div { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 600px) {
+  #root > div { padding:14px 12px 32px !important; gap:14px !important; }
+  #root header { gap:12px; }
+  .workspace-nav { gap:10px; }
+  .nav-brand { flex:1; min-width:0; }
+  .workspace-pill { padding:7px 10px; }
+  .nav-links { gap:18px; }
+  #root section[aria-label] { padding:15px !important; }
+  #root section[aria-label="Key metrics"] > div { gap:9px; }
+  #root section[aria-label="Key metrics"] > div > div { min-height:108px; padding:12px !important; }
+  #root section[aria-label="Key metrics"] > div > div > div:nth-child(2) { font-size:21px !important; }
+  #root section[aria-label="GPU fleet"] > div > div { align-items:flex-start; flex-direction:column; gap:4px; }
+  #root section[aria-label="GPU fleet"] > div > div > span:last-child { justify-content:flex-start; flex-wrap:wrap; white-space:normal; }
+  #root section[aria-label="Models"] { overflow-x:auto; }
+  #root section[aria-label="Models"] table { min-width:560px; }
+  #root section[aria-label="Pipeline"] button { min-height:72px; }
+}
