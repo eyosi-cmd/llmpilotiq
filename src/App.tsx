@@ -175,14 +175,14 @@ export default function App(): React.ReactElement {
     live === 'live' ? 'bg-ok' : live === 'offline' ? 'bg-bad' : live === 'limited' ? 'bg-warn' : 'bg-slate-400';
 
   return (
-    <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-3 pb-10 pt-4 sm:gap-3.5 sm:px-4 sm:pb-12 sm:pt-5">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 px-3 pb-10 pt-4 sm:gap-3.5 sm:px-4 sm:pb-12 sm:pt-5">
       <header className="flex flex-nowrap items-center justify-between gap-2 sm:flex-wrap sm:gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[19px] font-extrabold leading-tight tracking-tight sm:text-[22px]">
-            Speed &amp; cost helper
+            LLMPilotIQ
           </div>
           <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
-            Which inference config is best for this workload, and what will it cost?
+            Inference Performance Lab · Find the right configuration for every workload.
           </p>
         </div>
         <div
@@ -281,7 +281,7 @@ export default function App(): React.ReactElement {
         </div>
       </section>
 
-      <section aria-label="Key metrics">
+      <section id="overview" aria-label="Key metrics">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
             <div className="text-xs text-muted">p95 latency</div>
@@ -311,7 +311,7 @@ export default function App(): React.ReactElement {
       </section>
 
       <div className="grid items-stretch gap-3.5 md:grid-cols-[1.4fr_1fr]">
-        <section className={CARD} aria-label="Performance">
+        <section id="performance" className={CARD} aria-label="Performance">
           <h2 className="mb-1 text-[17px] font-bold">Performance, last 24h</h2>
           <p className="mb-3 text-sm text-muted">p95 latency in ms. Sample data.</p>
           <Chart />
@@ -340,7 +340,7 @@ export default function App(): React.ReactElement {
         </section>
       </div>
 
-      <section className={CARD} aria-label="Models">
+      <section id="models" className={CARD} aria-label="Models">
         <h2 className="mb-1 text-[17px] font-bold">Models</h2>
         <p className="mb-3 text-sm text-muted">Simple table. Sample data.</p>
         <table className="w-full border-collapse text-sm">
@@ -375,7 +375,7 @@ export default function App(): React.ReactElement {
         </ul>
       </section>
 
-      <section className={CARD} aria-label="Pipeline">
+      <section id="pipeline" className={CARD} aria-label="Pipeline">
         <h2 className="mb-1 text-[17px] font-bold">Full process — 7 steps</h2>
         <p className="mb-3 text-sm text-muted">Tap a step to see its exit gate. A step is done only when its gate passes.</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 sm:gap-3">
@@ -430,7 +430,7 @@ export default function App(): React.ReactElement {
         </div>
       </section>
 
-      <section className={CARD} aria-label="Optimizer lab">
+      <section id="optimizer" className={CARD} aria-label="Optimizer lab">
         <h2 className="mb-1 text-[17px] font-bold">Optimizer Lab</h2>
         <p className="mb-3 text-sm text-muted">Move the sliders. The verdict follows the config rules.</p>
         <div className="grid items-stretch gap-3.5 sm:grid-cols-2">
