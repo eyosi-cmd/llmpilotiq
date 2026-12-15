@@ -93,8 +93,8 @@ function Ring({ pct }: { pct: number }): React.ReactElement {
         <div className="text-[38px] font-extrabold leading-none tracking-tight">{Math.round(shown)}%</div>
         <div className={LABEL}>Shared start</div>
       </div>
-      <div className="absolute -left-3 top-2 flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white/70 text-sm font-extrabold text-accent shadow-lg backdrop-blur">
-        AI
+      <div className="absolute -left-3 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-ink shadow-lg">
+        <LogoMark className="h-8 w-8" />
       </div>
     </div>
   );
@@ -144,6 +144,20 @@ function Chart(): React.ReactElement {
       <text x={left} y={h - 6} fontSize="11" fill="#6e7482">24h ago</text>
       <text x={left + plotW / 2} y={h - 6} textAnchor="middle" fontSize="11" fill="#6e7482">12h ago</text>
       <text x={w - right} y={h - 6} textAnchor="end" fontSize="11" fill="#6e7482">Now</text>
+    </svg>
+  );
+}
+
+/** Logo from the user's sparkle sketch: one big 4-point star, two small. */
+function LogoMark({ className = 'h-10 w-10' }: { className?: string }): React.ReactElement {
+  const star = 'M50 0C55 34 66 45 100 50 66 55 55 66 50 100 45 66 34 55 0 50 34 45 45 34 50 0Z';
+  return (
+    <svg viewBox="0 0 100 100" className={className} role="img" aria-label="LLMPilotIQ logo">
+      <g fill="none" stroke="#e11d2e" strokeWidth="5.5" strokeLinejoin="round">
+        <path transform="translate(15 19) scale(0.72)" d={star} />
+        <path transform="translate(68 6) scale(0.29)" d={star} />
+        <path transform="translate(4 68) scale(0.25)" d={star} />
+      </g>
     </svg>
   );
 }
@@ -340,9 +354,14 @@ export default function App(): React.ReactElement {
           <div className="dot-sphere pointer-events-none absolute -right-10 -top-12 h-52 w-52 rounded-full opacity-70" />
           <div className="pointer-events-none absolute -bottom-16 right-24 h-36 w-36 rounded-full bg-accent/35 blur-2xl" />
           <div className="relative">
-            <span className="inline-flex rounded-full bg-red px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em]">
-              LLMPilotIQ
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] border border-white/15 bg-white/5 shadow-[0_16px_36px_-16px_rgba(225,29,46,0.8)]">
+                <LogoMark className="h-11 w-11" />
+              </span>
+              <span className="text-sm font-extrabold uppercase tracking-[0.22em]">
+                LLM<span className="text-red">Pilot</span>IQ
+              </span>
+            </div>
             <h1 className="mt-3 text-4xl font-extrabold leading-[1.02] tracking-tight sm:text-6xl">
               Speed &amp; cost
               <span className="block text-[#8fb0ff]">helper</span>
@@ -529,9 +548,14 @@ export default function App(): React.ReactElement {
 
       <section className={`${CARD} bg-gradient-to-br from-accent-soft to-white`} style={{ animationDelay: '220ms' }} aria-label="Ask Pilot">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className={LABEL}>Live chat</div>
-            <h2 className={H2}>Ask Pilot</h2>
+          <div className="flex items-center gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] bg-ink">
+              <LogoMark className="h-9 w-9" />
+            </span>
+            <div>
+              <div className={LABEL}>Live chat</div>
+              <h2 className={H2}>Ask Pilot</h2>
+            </div>
           </div>
           <span className="rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold text-white">
             {POLLINATIONS_MODEL} · ~45s/reply
@@ -824,7 +848,13 @@ export default function App(): React.ReactElement {
         </div>
       </section>
 
-      <footer className="rise pb-2 pt-2 text-center text-xs font-semibold text-muted" style={{ animationDelay: '640ms' }}>
+      <footer
+        className="rise flex items-center justify-center gap-2 pb-2 pt-2 text-xs font-semibold text-muted"
+        style={{ animationDelay: '640ms' }}
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-ink">
+          <LogoMark className="h-5 w-5" />
+        </span>
         LLMPilotIQ · Estimates, not benchmarks · Sample fleet
       </footer>
     </div>
