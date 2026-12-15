@@ -79,41 +79,48 @@ function parseWaitSecondsFromText(text: string): number | null {
 export async function askPilot(prompt: string, signal: AbortSignal): Promise<AskResult> {
   const started = performance.now();
   // POST chat-completions, not GET prompt-in-URL. Provider alias bug
-  // 2026-12-14: model "openai-fast" (and "openai") return HTTP 400
-  // 'Invalid model or alias: "openai/gpt-6-luna:classic"', while the
-  // same model's "gpt-oss" alias works. Try aliases in order on 400.
-  // Same-origin proxy first (api/ask.js): the provider's anonymous
-  // alias mapping 400s from some networks; Vercel's network works.
-  // Direct call is the fallback for local dev, where /api is absent.
-  let res: Response | null = await fetch('/api/ask', {
-    method: 'POST',
-    signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
-  }).catch(() => null);
-  if (!res || res.status === 404) {
-    res = null;
-    for (let round = 0; round < 2; round += 1) {
-      if (round > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 4000));
-        if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
-      }
-      for (const model of ['gpt-oss', 'ovh-reasoning', POLLINATIONS_MODEL]) {
-        res = await fetch(`${POLLINATIONS_BASE}/openai`, {
-          method: 'POST',
-          signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model,
-            messages: [{ role: 'user', content: prompt }],
-            max_tokens: 500,
-          }),
-        });
-        if (res.status !== 400) break;
-        await res.text().catch(() => '');
-      }
-      if (res && res.status !== 400) break;
+  // 2026-12-14: model "openai-fast" (and "openai") intermittently
+  // return HTTP 400 'Invalid model or alias: "openai/gpt-6-luna:classic"',
+  // and it varies by network. Sequence: direct (user's network, own
+  // rate-limit bucket) -> same-origin proxy api/ask.js (Vercel network)
+  // -> direct again. 402/429 pass through for the caller's countdown.
+  const direct = async (): Promise<Response | null> => {
+    let r: Response | null = null;
+    for (const model of ['gpt-oss', 'ovh-reasoning', POLLINATIONS_MODEL]) {
+      r = await fetch(`${POLLINATIONS_BASE}/openai`, {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: prompt }],
+          max_tokens: 500,
+        }),
+      }).catch(() => null);
+      if (!r || r.status !== 400) return r;
+      await r.text().catch(() => '');
     }
+    return r;
+  };
+  const viaProxy = async (): Promise<Response | null> =>
+    fetch('/api/ask', {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt }),
+    }).catch(() => null);
+
+  let res = await direct();
+  if (!res || res.status === 400) {
+    if (res) await res.text().catch(() => '');
+    const proxied = await viaProxy();
+    if (proxied && proxied.status !== 404) res = proxied;
+  }
+  if (!res || res.status === 400) {
+    if (res) await res.text().catch(() => '');
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    res = (await direct()) ?? res;
   }
   if (!res) throw new Error('No response from model provider');
   const ms = Math.round(performance.now() - started);

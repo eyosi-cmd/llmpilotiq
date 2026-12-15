@@ -279,8 +279,8 @@ export default function App(): React.ReactElement {
         let result = await askPilot(context, controller.signal);
         let attempts = 0;
         // 402 rate limit: wait the seconds the provider asked for, show a
-        // countdown, and retry on our own — up to 3 retries total.
-        while (!result.ok && result.retryable && attempts < 3 && !controller.signal.aborted) {
+        // countdown, and retry on our own — up to 5 retries total.
+        while (!result.ok && result.retryable && attempts < 5 && !controller.signal.aborted) {
           attempts += 1;
           const wait = result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS;
           setLimitKind('rate');
@@ -312,8 +312,8 @@ export default function App(): React.ReactElement {
           setLimitKind('');
         }
         const finalText =
-          !result.ok && result.retryable && attempts >= 3
-            ? `The model is still busy after 3 retries. It allows about one reply every ${result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS} seconds. Your question is back in the box — tap Ask to resend. No answer was faked.`
+          !result.ok && result.retryable && attempts >= 5
+            ? `The model is still busy after 5 retries. It allows about one reply every ${result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS} seconds. Your question is back in the box — tap Ask to resend. No answer was faked.`
             : result.text;
         if (result.ok) {
           setMessages((prev) => [...prev, { role: 'pilot', text: finalText, ms: result.ms }]);
