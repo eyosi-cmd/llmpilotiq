@@ -1,5 +1,7 @@
 # LLMPilotIQ — Inference Performance Lab
 
+Live: https://llmpilotiq.vercel.app (deployed from this repo's `main` branch)
+
 LLMPilotIQ answers one question: **which inference config gives the best performance for this workload, and what will it cost?**
 
 This is the PerfLab idea (Idea 9) from the SaaS prototype notes: a benchmark and optimization tool for AI inference, not another LLM gateway. The gateway market is already crowded (LiteLLM, Cloudflare AI Gateway, Vercel AI Gateway, Portkey, Helicone, OpenRouter). The gap here is narrower: help small teams that have no dedicated inference engineer pick the right config, with a reproducible report.
@@ -8,11 +10,11 @@ No billing, no API key for the live model panel.
 
 ## What it does
 
-- **Dashboard** — 4 KPIs (p95 latency, output, GPU utilization, cost per 1k tokens), one 24h performance chart, GPU fleet (3× H100 80GB + 1× A10G 24GB), a simple models table, and 3 recommendations. Dashboard KPIs are labelled sample fleet data; they are not live GPU measurements.
+- **Optimizer Lab (first on the page)** — Sliders for prompt length, shared-start share, output spread, peak load, and goal (latency / output / cost). The verdict follows the plain config rules via the typed `recommend(input: LabInput): LabVerdict` function in `src/lib/recommend.ts`. The verdict is a rule-based estimate, not a measured benchmark. Lab settings and pipeline progress are saved in the browser (`localStorage`); chat is not saved. A Reset lab button restores the defaults.
+- **Dashboard** — 4 KPIs (p95 latency, output, GPU utilization, cost per 1k tokens), one 24h performance chart with labelled axes, GPU fleet (3× H100 80GB + 1× A10G 24GB), a simple models table, and 3 recommendations. Dashboard KPIs are labelled sample fleet data; they are not live GPU measurements.
 - **Full process — 7 steps** — Ingest → Profile → Diagnose → Search → Replay → Rank → Ship & Verify. Each step has an exit gate, and a step counts as done only when its gate passes.
 - **Config options** — Plain-language cards for each config choice: batching, memory cache, reuse shared text, fast replies for long prompts, smaller model size, and draft replies. No citations in the UI.
-- **Optimizer Lab** — Sliders for prompt length, shared-start share, output spread, peak load, and goal (latency / output / cost). The verdict follows the plain config rules via the typed `recommend(input: LabInput): LabVerdict` function in `src/lib/recommend.ts`. The verdict is a rule-based estimate, not a measured benchmark.
-- **Ask Pilot — live model** — Pollinations.ai `openai-fast`, no API key, no sign-up. Status shows live only when `openai-fast` is actually in the provider's `/models` list. If the daily limit is hit (HTTP 429), the panel says so plainly instead of faking an answer. If the model is busy (HTTP 402, about one reply every 45 seconds), it shows a countdown and retries on its own up to 3 times, then puts your question back in the box.
+- **Ask Pilot — live model** — Pollinations.ai `openai-fast`, no API key, no sign-up. Each question is sent with the current Optimizer Lab settings and verdict, so Pilot stays consistent with the lab. Status shows live only when `openai-fast` is actually in the provider's `/models` list. If the daily limit is hit (HTTP 429), the panel says so plainly instead of faking an answer. If the model is busy (HTTP 402, about one reply every 45 seconds), it shows a countdown and retries on its own up to 3 times, then puts your question back in the box.
 
 ## How the optimizer picks a config
 

@@ -57,9 +57,12 @@ Do not change a threshold without re-checking the background research in
 
 ## Ask Pilot rules
 
-- Ask Pilot answers must be **grounded in the dashboard's own numbers**:
+- Ask Pilot answers must be **grounded in the current Optimizer Lab
+  settings and verdict**, plus the dashboard's labelled sample numbers:
   p95, output, GPU use, and cost, plus the fleet (3× H100 + 1× A10G).
-  The question is sent together with those numbers and the system prompt.
+  The question is sent together with those values and the system prompt,
+  and Pilot stays consistent with the lab verdict unless it explains why
+  not.
 - Answers use **plain, simple language** and plain config language only.
   No long jargon in the UI or in replies.
 - **Research stays in the background.** Paper names, authors, venues,
@@ -90,7 +93,9 @@ quantization, speculative decoding. Each has a plain "what it is" and a
 - No real benchmark runner yet. The Replay step is described, not run;
   `sampleData.ts` stands in for it until a real runner (vLLM / TGI
   workers, Postgres, Redis, Prometheus) exists.
-- No accounts, no billing, no backend, no stored user data.
+- No accounts, no billing, no backend. The only stored data is the lab
+  settings and pipeline progress in the browser's `localStorage`; chat
+  history is never stored.
 - No model training or weight changes. "Fine-tune" in this repo means
   tuning the prompt, the context sent, and the retry behavior — never
   training a model.

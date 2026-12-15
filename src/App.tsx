@@ -39,34 +39,124 @@ const BTN = 'min-h-12 rounded-[10px] bg-accent px-4 py-2.5 font-bold text-white 
 const BTN_SECONDARY = 'min-h-12 rounded-[10px] border border-line bg-white px-4 py-2.5 font-bold text-ink disabled:cursor-wait disabled:opacity-55';
 
 function Chart(): React.ReactElement {
+  const min = 700;
   const max = 1100;
   const w = 640;
-  const h = 160;
-  const points = CHART_24H.map((v, i) => {
-    const x = (i / (CHART_24H.length - 1)) * w;
-    const y = h - (v / max) * h;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
+  const h = 190;
+  const left = 44;
+  const right = 12;
+  const top = 18;
+  const bottom = 26;
+  const plotW = w - left - right;
+  const plotH = h - top - bottom;
+  const x = (i: number) => left + (i / (CHART_24H.length - 1)) * plotW;
+  const y = (v: number) => top + (1 - (v - min) / (max - min)) * plotH;
+  const points = CHART_24H.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const peak = Math.max(...CHART_24H);
+  const peakIdx = CHART_24H.indexOf(peak);
+  const latest = CHART_24H[CHART_24H.length - 1];
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width="100%" role="img" aria-label="p95 latency over the last 24 hours, sample data">
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      width="100%"
+      role="img"
+      aria-label={`p95 latency over the last 24 hours, sample data. Peak ${peak} milliseconds, latest ${latest} milliseconds.`}
+    >
+      {[700, 900, 1100].map((tick) => (
+        <g key={tick}>
+          <line x1={left} x2={w - right} y1={y(tick)} y2={y(tick)} stroke="#dbe3ee" strokeWidth="1" />
+          <text x={left - 6} y={y(tick) + 4} textAnchor="end" fontSize="11" fill="#5b6b82">
+            {tick}
+          </text>
+        </g>
+      ))}
       <polyline points={points} fill="none" stroke="#2563eb" strokeWidth="2.5" />
-      <circle cx={w} cy={h - (CHART_24H[CHART_24H.length - 1] / max) * h} r="4" fill="#2563eb" />
+      <circle cx={x(peakIdx)} cy={y(peak)} r="4" fill="#b45309" />
+      <text x={x(peakIdx)} y={y(peak) - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="#b45309">
+        Peak {peak} ms
+      </text>
+      <circle cx={x(CHART_24H.length - 1)} cy={y(latest)} r="4" fill="#2563eb" />
+      <text x={w - right} y={y(latest) - 8} textAnchor="end" fontSize="11" fontWeight="700" fill="#2563eb">
+        Now {latest} ms
+      </text>
+      <text x={left} y={h - 6} fontSize="11" fill="#5b6b82">24h ago</text>
+      <text x={left + plotW / 2} y={h - 6} textAnchor="middle" fontSize="11" fill="#5b6b82">12h ago</text>
+      <text x={w - right} y={h - 6} textAnchor="end" fontSize="11" fill="#5b6b82">Now</text>
     </svg>
   );
 }
 
+const DEFAULT_LAB: LabInput = {
+  promptTokens: 2048,
+  sharedPrefixPct: 72,
+  outputSpread: 70,
+  concurrency: 32,
+  goal: 'latency',
+};
+const LAB_KEY = 'llmpilotiq:lab';
+const PIPELINE_KEY = 'llmpilotiq:pipeline';
+
+function loadLab(): LabInput {
+  try {
+    const raw = localStorage.getItem(LAB_KEY);
+    if (!raw) return DEFAULT_LAB;
+    const v = JSON.parse(raw) as Partial<LabInput>;
+    const num = (n: unknown, lo: number, hi: number, fallback: number) =>
+      typeof n === 'number' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
+    return {
+      promptTokens: num(v.promptTokens, 128, 8192, DEFAULT_LAB.promptTokens),
+      sharedPrefixPct: num(v.sharedPrefixPct, 0, 100, DEFAULT_LAB.sharedPrefixPct),
+      outputSpread: num(v.outputSpread, 0, 100, DEFAULT_LAB.outputSpread),
+      concurrency: num(v.concurrency, 1, 128, DEFAULT_LAB.concurrency),
+      goal: v.goal === 'throughput' || v.goal === 'cost' ? v.goal : 'latency',
+    };
+  } catch {
+    return DEFAULT_LAB;
+  }
+}
+
+function loadPipeline(): { activeStep: number; doneSteps: Set<number> } {
+  try {
+    const raw = localStorage.getItem(PIPELINE_KEY);
+    if (!raw) return { activeStep: 1, doneSteps: new Set() };
+    const v = JSON.parse(raw) as { activeStep?: unknown; doneSteps?: unknown };
+    const valid = (n: unknown): n is number =>
+      typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= PIPELINE.length;
+    return {
+      activeStep: valid(v.activeStep) ? v.activeStep : 1,
+      doneSteps: new Set(Array.isArray(v.doneSteps) ? v.doneSteps.filter(valid) : []),
+    };
+  } catch {
+    return { activeStep: 1, doneSteps: new Set() };
+  }
+}
+
 export default function App(): React.ReactElement {
   const [live, setLive] = useState<LiveStatus>('checking');
-  const [activeStep, setActiveStep] = useState(1);
-  const [doneSteps, setDoneSteps] = useState<Set<number>>(new Set([1, 2]));
-  const [lab, setLab] = useState<LabInput>({
-    promptTokens: 2048,
-    sharedPrefixPct: 72,
-    outputSpread: 70,
-    concurrency: 32,
-    goal: 'latency',
-  });
+  const [pipelineState] = useState(loadPipeline);
+  const [activeStep, setActiveStep] = useState(pipelineState.activeStep);
+  const [doneSteps, setDoneSteps] = useState<Set<number>>(pipelineState.doneSteps);
+  const [lab, setLab] = useState<LabInput>(loadLab);
   const verdict = useMemo(() => recommend(lab), [lab]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAB_KEY, JSON.stringify(lab));
+    } catch {
+      // Storage can be unavailable; the lab still works for this visit.
+    }
+  }, [lab]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PIPELINE_KEY,
+        JSON.stringify({ activeStep, doneSteps: [...doneSteps] }),
+      );
+    } catch {
+      // Storage can be unavailable; progress still works for this visit.
+    }
+  }, [activeStep, doneSteps]);
 
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -99,9 +189,15 @@ export default function App(): React.ReactElement {
       const controller = new AbortController();
       askControllerRef.current = controller;
       const context =
-        `${PILOT_SYSTEM_PROMPT} Dashboard now: p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
+        `${PILOT_SYSTEM_PROMPT} Sample dashboard (not the user's fleet): p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
         `output ${SAMPLE_KPIS.tokPerSec} tok/s, GPU ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k} per 1k tokens. ` +
-        `Fleet: 3x H100 + 1x A10G. Question: ${q}`;
+        `Fleet: 3x H100 + 1x A10G. ` +
+        `User's Optimizer Lab now: prompt ${lab.promptTokens} tokens, shared start ${lab.sharedPrefixPct}%, ` +
+        `output spread ${lab.outputSpread}/100, peak load ${lab.concurrency} requests, goal ${lab.goal}. ` +
+        `Lab verdict: ${verdict.headline} Techniques: ${verdict.techniques.join(', ')}. ` +
+        `Config: ${verdict.config.batching}; ${verdict.config.prefill}; ${verdict.config.cache}; ` +
+        `${verdict.config.quantization}; ${verdict.config.decoding}. ` +
+        `Stay consistent with this verdict unless you explain why not. Question: ${q}`;
       try {
         let result = await askPilot(context, controller.signal);
         let attempts = 0;
@@ -157,7 +253,7 @@ export default function App(): React.ReactElement {
         setAsking(false);
       }
     },
-    [asking],
+    [asking, lab, verdict],
   );
 
   const step = PIPELINE[activeStep - 1];
@@ -178,12 +274,15 @@ export default function App(): React.ReactElement {
     <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-3 pb-10 pt-4 sm:gap-3.5 sm:px-4 sm:pb-12 sm:pt-5">
       <header className="flex flex-nowrap items-center justify-between gap-2 sm:flex-wrap sm:gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[19px] font-extrabold leading-tight tracking-tight sm:text-[22px]">
+          <h1 className="text-[19px] font-extrabold leading-tight tracking-tight sm:text-[22px]">
             Speed &amp; cost helper
-          </div>
+          </h1>
           <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
             Which inference config is best for this workload, and what will it cost?
           </p>
+          <a href="#optimizer-lab" className={`${BTN} mt-2.5 inline-flex items-center no-underline`}>
+            Start: tune my workload
+          </a>
         </div>
         <div
           className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:text-[13px]"
@@ -193,6 +292,138 @@ export default function App(): React.ReactElement {
           {statusLabel}
         </div>
       </header>
+
+      <section id="optimizer-lab" className={`${CARD} scroll-mt-4`} aria-label="Optimizer lab">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h2 className="mb-1 text-[17px] font-bold">Optimizer Lab</h2>
+          <button
+            type="button"
+            className="min-h-11 rounded-[10px] border border-line bg-white px-3 py-2 text-sm font-bold text-ink"
+            onClick={() => setLab(DEFAULT_LAB)}
+          >
+            Reset lab
+          </button>
+        </div>
+        <p className="mb-3 text-sm text-muted">
+          Move the sliders. The verdict follows the config rules. Your lab and pipeline progress are saved in
+          this browser.
+        </p>
+        <div className="grid items-stretch gap-3.5 sm:grid-cols-2">
+          <div>
+            <div className="mb-3.5">
+              <label htmlFor="prompt-length" className="flex justify-between text-[13px] font-semibold">
+                <span>Prompt length</span>
+                <span>{lab.promptTokens.toLocaleString()} tokens</span>
+              </label>
+              <input
+                id="prompt-length"
+                aria-valuetext={`${lab.promptTokens.toLocaleString()} tokens`}
+                type="range"
+                min={128}
+                max={8192}
+                step={128}
+                value={lab.promptTokens}
+                onChange={(e) => setLab({ ...lab, promptTokens: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="mb-3.5">
+              <label htmlFor="shared-start" className="flex justify-between text-[13px] font-semibold">
+                <span>Shared start share</span>
+                <span>{lab.sharedPrefixPct}%</span>
+              </label>
+              <input
+                id="shared-start"
+                aria-valuetext={`${lab.sharedPrefixPct}%`}
+                type="range"
+                min={0}
+                max={100}
+                value={lab.sharedPrefixPct}
+                onChange={(e) => setLab({ ...lab, sharedPrefixPct: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="mb-3.5">
+              <label htmlFor="output-spread" className="flex justify-between text-[13px] font-semibold">
+                <span>Output spread</span>
+                <span>{lab.outputSpread}/100</span>
+              </label>
+              <input
+                id="output-spread"
+                aria-valuetext={`${lab.outputSpread} out of 100`}
+                type="range"
+                min={0}
+                max={100}
+                value={lab.outputSpread}
+                onChange={(e) => setLab({ ...lab, outputSpread: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="mb-3.5">
+              <label htmlFor="peak-load" className="flex justify-between text-[13px] font-semibold">
+                <span>Peak load</span>
+                <span>{lab.concurrency} requests</span>
+              </label>
+              <input
+                id="peak-load"
+                aria-valuetext={`${lab.concurrency} requests`}
+                type="range"
+                min={1}
+                max={128}
+                value={lab.concurrency}
+                onChange={(e) => setLab({ ...lab, concurrency: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="mb-3.5">
+              <label htmlFor="goal" className="flex justify-between text-[13px] font-semibold">
+                Goal
+              </label>
+              <select
+                id="goal"
+                value={lab.goal}
+                onChange={(e) => setLab({ ...lab, goal: e.target.value as Goal })}
+                className="w-full rounded-lg border border-line bg-white p-2"
+              >
+                <option value="latency">Lowest latency</option>
+                <option value="throughput">Highest output</option>
+                <option value="cost">Lowest cost</option>
+              </select>
+            </div>
+          </div>
+          <div className="rounded-xl bg-accent-soft p-3.5">
+            <h3 className="mb-2 font-bold">{verdict.headline}</h3>
+            <ul className="my-2 pl-5">
+              {verdict.techniques.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+            {verdict.why.map((w) => (
+              <p key={w} className="my-1.5 text-sm">
+                {w}
+              </p>
+            ))}
+            <p className="text-[13px] text-muted">{verdict.estimatedEffect}</p>
+            <p className="text-sm">
+              <strong>Config:</strong> {verdict.config.batching} · {verdict.config.prefill} · {verdict.config.cache} ·{' '}
+              {verdict.config.quantization} · {verdict.config.decoding}
+            </p>
+          </div>
+        </div>
+        <h3 className="mt-4 text-[15px] font-bold">The typed function behind this verdict</h3>
+        <div
+          className="max-w-full overflow-x-auto rounded-[10px] bg-ink"
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
+        >
+          <pre className="w-max min-w-full whitespace-pre p-3 text-xs leading-relaxed text-[#e8f0fe]">
+            {RECOMMEND_SNIPPET}
+          </pre>
+        </div>
+        <p className="text-[13px] text-muted">
+          Full source: <code>src/lib/recommend.ts</code> — <code>recommend(input: LabInput): LabVerdict</code>.
+        </p>
+      </section>
+
 
       <section className={CARD} aria-label="Ask Pilot">
         <h2 className="mb-1 text-[17px] font-bold">Ask Pilot — live model</h2>
@@ -259,7 +490,7 @@ export default function App(): React.ReactElement {
           />
           <button
             type="button"
-            className={`${BTN} min-w-16 shrink-0`}
+            className={`${BTN_SECONDARY} min-w-16 shrink-0`}
             disabled={asking || live === 'offline'}
             onClick={() => void ask(question)}
           >
@@ -404,13 +635,35 @@ export default function App(): React.ReactElement {
           <p className="m-0">
             <strong>Exit gate:</strong> {step.exitGate}
           </p>
-          <button
-            type="button"
-            className={`${BTN_SECONDARY} mt-2.5`}
-            onClick={() => setDoneSteps((prev) => new Set(prev).add(step.id))}
-          >
-            Mark exit gate passed
-          </button>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={BTN_SECONDARY}
+              aria-pressed={doneSteps.has(step.id)}
+              onClick={() =>
+                setDoneSteps((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(step.id)) next.delete(step.id);
+                  else next.add(step.id);
+                  return next;
+                })
+              }
+            >
+              {doneSteps.has(step.id) ? 'Undo: exit gate not passed' : 'Mark exit gate passed'}
+            </button>
+            {doneSteps.size > 0 && (
+              <button
+                type="button"
+                className={BTN_SECONDARY}
+                onClick={() => {
+                  setDoneSteps(new Set());
+                  setActiveStep(1);
+                }}
+              >
+                Reset progress
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
@@ -428,117 +681,6 @@ export default function App(): React.ReactElement {
             </article>
           ))}
         </div>
-      </section>
-
-      <section className={CARD} aria-label="Optimizer lab">
-        <h2 className="mb-1 text-[17px] font-bold">Optimizer Lab</h2>
-        <p className="mb-3 text-sm text-muted">Move the sliders. The verdict follows the config rules.</p>
-        <div className="grid items-stretch gap-3.5 sm:grid-cols-2">
-          <div>
-            <div className="mb-3.5">
-              <label className="flex justify-between text-[13px] font-semibold">
-                <span>Prompt length</span>
-                <span>{lab.promptTokens.toLocaleString()} tokens</span>
-              </label>
-              <input
-                type="range"
-                min={128}
-                max={8192}
-                step={128}
-                value={lab.promptTokens}
-                onChange={(e) => setLab({ ...lab, promptTokens: Number(e.target.value) })}
-                className="w-full"
-              />
-            </div>
-            <div className="mb-3.5">
-              <label className="flex justify-between text-[13px] font-semibold">
-                <span>Shared start share</span>
-                <span>{lab.sharedPrefixPct}%</span>
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={lab.sharedPrefixPct}
-                onChange={(e) => setLab({ ...lab, sharedPrefixPct: Number(e.target.value) })}
-                className="w-full"
-              />
-            </div>
-            <div className="mb-3.5">
-              <label className="flex justify-between text-[13px] font-semibold">
-                <span>Output spread</span>
-                <span>{lab.outputSpread}/100</span>
-              </label>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={lab.outputSpread}
-                onChange={(e) => setLab({ ...lab, outputSpread: Number(e.target.value) })}
-                className="w-full"
-              />
-            </div>
-            <div className="mb-3.5">
-              <label className="flex justify-between text-[13px] font-semibold">
-                <span>Peak load</span>
-                <span>{lab.concurrency} requests</span>
-              </label>
-              <input
-                type="range"
-                min={1}
-                max={128}
-                value={lab.concurrency}
-                onChange={(e) => setLab({ ...lab, concurrency: Number(e.target.value) })}
-                className="w-full"
-              />
-            </div>
-            <div className="mb-3.5">
-              <label htmlFor="goal" className="flex justify-between text-[13px] font-semibold">
-                Goal
-              </label>
-              <select
-                id="goal"
-                value={lab.goal}
-                onChange={(e) => setLab({ ...lab, goal: e.target.value as Goal })}
-                className="w-full rounded-lg border border-line bg-white p-2"
-              >
-                <option value="latency">Lowest latency</option>
-                <option value="throughput">Highest output</option>
-                <option value="cost">Lowest cost</option>
-              </select>
-            </div>
-          </div>
-          <div className="rounded-xl bg-accent-soft p-3.5">
-            <h3 className="mb-2 font-bold">{verdict.headline}</h3>
-            <ul className="my-2 pl-5">
-              {verdict.techniques.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-            {verdict.why.map((w) => (
-              <p key={w} className="my-1.5 text-sm">
-                {w}
-              </p>
-            ))}
-            <p className="text-[13px] text-muted">{verdict.estimatedEffect}</p>
-            <p className="text-sm">
-              <strong>Config:</strong> {verdict.config.batching} · {verdict.config.prefill} · {verdict.config.cache} ·{' '}
-              {verdict.config.quantization} · {verdict.config.decoding}
-            </p>
-          </div>
-        </div>
-        <h3 className="mt-4 text-[15px] font-bold">The typed function behind this verdict</h3>
-        <div
-          className="max-w-full overflow-x-auto rounded-[10px] bg-ink"
-          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
-        >
-          <pre className="w-max min-w-full whitespace-pre p-3 text-xs leading-relaxed text-[#e8f0fe]">
-            {RECOMMEND_SNIPPET}
-          </pre>
-        </div>
-        <p className="text-[13px] text-muted">
-          Full source: <code>src/lib/recommend.ts</code> — <code>recommend(input: LabInput): LabVerdict</code>.
-        </p>
       </section>
 
       <footer className="mt-6 text-[13px] text-muted">

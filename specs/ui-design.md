@@ -5,24 +5,30 @@ Stack: React 19 + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`).
 
 ## Page order (top to bottom)
 
-1. **Header** — "LLMPilotIQ" wordmark + one-line tagline ("Which
-   inference config is best for this workload, and what will it cost?")
-   + live-status pill (Live / Daily limit hit / Offline / Checking).
-   The header never wraps on phones; the tagline truncates instead.
-2. **Ask Pilot** — first, above the KPIs. Live-model chat. See
+1. **Header** — "Speed & cost helper" as the page H1 + one-line tagline
+   ("Which inference config is best for this workload, and what will it
+   cost?") + the page's one primary action ("Start: tune my workload",
+   jumps to the Optimizer Lab) + live-status pill (Live / Daily limit
+   hit / Offline / Checking).
+2. **Optimizer Lab** — first section. Labelled sliders (prompt length,
+   shared prefix, output spread, concurrency, goal) + verdict card +
+   the typed `recommend()` snippet. Settings persist in `localStorage`;
+   Reset lab restores defaults.
+3. **Ask Pilot** — live-model chat, grounded in the current lab settings
+   and verdict plus the labelled sample numbers. See
    `specs/ask-pilot/ask-pilot-ui-design.md`.
-3. **Key metrics** — 4 KPI cards: p95 latency, output, GPU use,
+4. **Key metrics** — 4 KPI cards: p95 latency, output, GPU use,
    cost per 1k tokens. Labelled "sample fleet data" underneath.
-4. **Performance + GPU fleet** — 24h p95 chart (SVG line) beside the
+5. **Performance + GPU fleet** — 24h p95 chart (SVG line with labelled
+   axes, peak and latest values) beside the
    fleet list (3× H100 + 1× A10G, use %, temp, Healthy / Near limit).
-5. **Models + Recommendations** — simple table (model, engine, p95,
+6. **Models + Recommendations** — simple table (model, engine, p95,
    output, cost / 1k) and 3 recommendations.
-6. **Full process — 7 steps** — tap a step to see what it does and its
-   exit gate; a "Mark exit gate passed" button marks it done.
-7. **Config options** — 6 plain-language cards.
-8. **Optimizer Lab** — sliders (prompt length, shared prefix, output
-   spread, concurrency, goal) + verdict card + the typed
-   `recommend()` snippet in TypeScript.
+7. **Full process — 7 steps** — no step starts done. Tap a step to see
+   what it does and its exit gate; "Mark exit gate passed" toggles done
+   (tap again to undo), and Reset progress clears all steps. Progress
+   persists in `localStorage`.
+8. **Config options** — 6 plain-language cards.
 9. **Footer** — version, "Verdicts are rule-based estimates, not
    measured benchmarks. Dashboard KPIs are sample fleet data."
 

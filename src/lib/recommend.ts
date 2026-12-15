@@ -35,7 +35,8 @@ export function recommend(input: LabInput): LabVerdict {
   }
 
   if (input.outputSpread >= 60) {
-    techniques.push('Batching, tuned');
+    // Replace the baseline entry instead of listing Batching twice.
+    techniques[0] = 'Batching, tuned';
     why.push(
       `Reply lengths vary a lot (spread ${input.outputSpread}/100), so fixed groups would block short requests behind long ones.`,
     );
@@ -80,7 +81,9 @@ export function recommend(input: LabInput): LabVerdict {
       cache:
         input.sharedPrefixPct >= 60
           ? 'Reuse shared text, longest shared start first'
-          : 'Memory cache blocks, sharing on',
+          : input.sharedPrefixPct >= 30
+            ? 'Memory cache blocks, sharing on'
+            : 'Memory cache blocks, sharing off',
       quantization: input.goal === 'cost' ? 'Smaller model size (4-bit weights)' : 'Full size (16-bit weights)',
       decoding:
         input.goal === 'latency' && input.concurrency <= 32
