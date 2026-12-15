@@ -82,27 +82,37 @@ export async function askPilot(prompt: string, signal: AbortSignal): Promise<Ask
   // 2026-12-14: model "openai-fast" (and "openai") return HTTP 400
   // 'Invalid model or alias: "openai/gpt-6-luna:classic"', while the
   // same model's "gpt-oss" alias works. Try aliases in order on 400.
-  let res: Response | null = null;
-  // The alias bug is intermittent, so two rounds with a short pause.
-  for (let round = 0; round < 2; round += 1) {
-    if (round > 0) {
-      await new Promise((resolve) => setTimeout(resolve, 4000));
-      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+  // Same-origin proxy first (api/ask.js): the provider's anonymous
+  // alias mapping 400s from some networks; Vercel's network works.
+  // Direct call is the fallback for local dev, where /api is absent.
+  let res: Response | null = await fetch('/api/ask', {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt }),
+  }).catch(() => null);
+  if (!res || res.status === 404) {
+    res = null;
+    for (let round = 0; round < 2; round += 1) {
+      if (round > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      }
+      for (const model of ['gpt-oss', 'ovh-reasoning', POLLINATIONS_MODEL]) {
+        res = await fetch(`${POLLINATIONS_BASE}/openai`, {
+          method: 'POST',
+          signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            messages: [{ role: 'user', content: prompt }],
+          }),
+        });
+        if (res.status !== 400) break;
+        await res.text().catch(() => '');
+      }
+      if (res && res.status !== 400) break;
     }
-    for (const model of ['gpt-oss', 'ovh-reasoning', POLLINATIONS_MODEL]) {
-      res = await fetch(`${POLLINATIONS_BASE}/openai`, {
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model,
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      });
-      if (res.status !== 400) break;
-      await res.text().catch(() => '');
-    }
-    if (res && res.status !== 400) break;
   }
   if (!res) throw new Error('No response from model provider');
   const ms = Math.round(performance.now() - started);
