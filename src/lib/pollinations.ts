@@ -106,6 +106,7 @@ export async function askPilot(prompt: string, signal: AbortSignal): Promise<Ask
           body: JSON.stringify({
             model,
             messages: [{ role: 'user', content: prompt }],
+            max_tokens: 500,
           }),
         });
         if (res.status !== 400) break;

@@ -30,6 +30,7 @@ export default async function handler(req, res) {
           body: JSON.stringify({
             model,
             messages: [{ role: 'user', content: prompt }],
+            max_tokens: 500,
           }),
         });
         lastStatus = upstream.status;
