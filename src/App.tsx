@@ -306,6 +306,10 @@ export default function App(): React.ReactElement {
         if (result.limited) {
           setLive('limited');
           setLimitKind(result.retryable ? 'rate' : 'daily');
+          setChatError('');
+        } else {
+          // Final state is not a limit: never show busy + error together.
+          setLimitKind('');
         }
         const finalText =
           !result.ok && result.retryable && attempts >= 3
