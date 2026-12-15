@@ -34,15 +34,15 @@ export const CHART_24H: number[] = [
 export const RECOMMENDATIONS: { title: string; detail: string }[] = [
   {
     title: 'Reuse shared prompt text',
-    detail: '72% of prompts share a system prompt. Reusing that start cuts first-reply time instead of doing the work again.',
+    detail: '72% share a start. Reuse it.',
   },
   {
     title: 'Split long prompts into small chunks',
-    detail: 'Long prompts stall replies today. 512-token chunks keep time between tokens steady.',
+    detail: '512-token chunks. Steady replies.',
   },
   {
     title: 'Try a smaller model size — check quality first',
-    detail: 'Replies are memory-bound here. Smaller weights cut bytes read per reply and lower cost per 1k.',
+    detail: 'Fewer bytes. Lower cost.',
   },
 ];
 

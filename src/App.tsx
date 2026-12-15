@@ -7,14 +7,6 @@ import { recommend } from './lib/recommend';
 import { askPilot, checkLive, DEFAULT_RATE_LIMIT_WAIT_SECONDS, POLLINATIONS_MODEL } from './lib/pollinations';
 import { CHART_24H, GPU_FLEET, MODELS, PRESET_QUESTIONS, RECOMMENDATIONS, SAMPLE_KPIS } from './lib/sampleData';
 
-const RECOMMEND_SNIPPET = `export function recommend(input: LabInput): LabVerdict {
-  // Plain config rules. Thresholds live in src/lib/recommend.ts.
-  // Shared start >= 60% -> reuse shared text (>= 30% -> memory cache).
-  // Long prompt + high peak load -> split long prompts, 512-token chunks.
-  // Goal = cost -> smaller model size. Goal = latency -> draft replies.
-  return buildVerdict(input);
-}`;
-
 /** Sleep that can be cut short by an AbortSignal. Returns false if aborted. */
 function sleepWithSignal(ms: number, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
@@ -34,9 +26,79 @@ function sleepWithSignal(ms: number, signal: AbortSignal): Promise<boolean> {
   });
 }
 
-const CARD = 'rounded-[14px] border border-line bg-white p-3 sm:p-3.5';
-const BTN = 'min-h-12 rounded-[10px] bg-accent px-4 py-2.5 font-bold text-white disabled:cursor-wait disabled:opacity-55';
-const BTN_SECONDARY = 'min-h-12 rounded-[10px] border border-line bg-white px-4 py-2.5 font-bold text-ink disabled:cursor-wait disabled:opacity-55';
+const CARD =
+  'rise rounded-[26px] border border-white/70 bg-white p-4 shadow-[0_22px_48px_-22px_rgba(36,91,255,0.35)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_28px_56px_-22px_rgba(36,91,255,0.45)] sm:p-5';
+const BTN =
+  'min-h-12 rounded-full bg-gradient-to-r from-red to-[#ff4d4d] px-5 py-2.5 font-bold text-white shadow-[0_14px_30px_-12px_rgba(225,29,46,0.7)] transition hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-wait disabled:opacity-55';
+const BTN_SECONDARY =
+  'min-h-12 rounded-full border border-line bg-white px-5 py-2.5 font-bold text-ink transition hover:-translate-y-0.5 hover:border-ink active:scale-[0.98] disabled:cursor-wait disabled:opacity-55';
+const LABEL = 'text-[11px] font-bold uppercase tracking-[0.14em] text-muted';
+const H2 = 'text-xl font-extrabold tracking-tight sm:text-2xl';
+
+/** Ease-out count-up, like the reference loop. Animates on mount and on change. */
+function useCountUp(target: number, durationMs = 1100): number {
+  const [value, setValue] = useState(0);
+  const fromRef = useRef(0);
+  useEffect(() => {
+    const from = fromRef.current;
+    if (from === target) {
+      setValue(target);
+      return;
+    }
+    let raf = 0;
+    const started = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - started) / durationMs);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const current = from + (target - from) * eased;
+      fromRef.current = current;
+      setValue(current);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, durationMs]);
+  return value;
+}
+
+/** Thick progress ring with a huge center number. */
+function Ring({ pct }: { pct: number }): React.ReactElement {
+  const shown = useCountUp(pct, 750);
+  const r = 62;
+  const circumference = 2 * Math.PI * r;
+  return (
+    <div className="relative h-[150px] w-[150px] shrink-0" role="img" aria-label={`Shared start ${pct}%`}>
+      <svg viewBox="0 0 150 150" className="h-full w-full -rotate-90">
+        <defs>
+          <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#245bff" />
+            <stop offset="100%" stopColor="#e11d2e" />
+          </linearGradient>
+        </defs>
+        <circle cx="75" cy="75" r={r} fill="none" stroke="#e4ebff" strokeWidth="15" />
+        <circle
+          cx="75"
+          cy="75"
+          r={r}
+          fill="none"
+          stroke="url(#ring-grad)"
+          strokeWidth="15"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - Math.min(100, Math.max(0, shown)) / 100)}
+          className="ring-arc"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="text-[38px] font-extrabold leading-none tracking-tight">{Math.round(shown)}%</div>
+        <div className={LABEL}>Shared start</div>
+      </div>
+      <div className="absolute -left-3 top-2 flex h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-white/70 text-sm font-extrabold text-accent shadow-lg backdrop-blur">
+        AI
+      </div>
+    </div>
+  );
+}
 
 function Chart(): React.ReactElement {
   const min = 700;
@@ -64,24 +126,24 @@ function Chart(): React.ReactElement {
     >
       {[700, 900, 1100].map((tick) => (
         <g key={tick}>
-          <line x1={left} x2={w - right} y1={y(tick)} y2={y(tick)} stroke="#dbe3ee" strokeWidth="1" />
-          <text x={left - 6} y={y(tick) + 4} textAnchor="end" fontSize="11" fill="#5b6b82">
+          <line x1={left} x2={w - right} y1={y(tick)} y2={y(tick)} stroke="#e3e7f0" strokeWidth="1" />
+          <text x={left - 6} y={y(tick) + 4} textAnchor="end" fontSize="11" fill="#6e7482">
             {tick}
           </text>
         </g>
       ))}
-      <polyline points={points} fill="none" stroke="#2563eb" strokeWidth="2.5" />
-      <circle cx={x(peakIdx)} cy={y(peak)} r="4" fill="#b45309" />
-      <text x={x(peakIdx)} y={y(peak) - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="#b45309">
+      <polyline points={points} fill="none" stroke="#245bff" strokeWidth="3" strokeLinecap="round" pathLength={1} className="draw-line" />
+      <circle cx={x(peakIdx)} cy={y(peak)} r="4" fill="#e11d2e" />
+      <text x={x(peakIdx)} y={y(peak) - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="#e11d2e">
         Peak {peak} ms
       </text>
-      <circle cx={x(CHART_24H.length - 1)} cy={y(latest)} r="4" fill="#2563eb" />
-      <text x={w - right} y={y(latest) - 8} textAnchor="end" fontSize="11" fontWeight="700" fill="#2563eb">
+      <circle cx={x(CHART_24H.length - 1)} cy={y(latest)} r="4" fill="#245bff" />
+      <text x={w - right} y={y(latest) - 8} textAnchor="end" fontSize="11" fontWeight="700" fill="#245bff">
         Now {latest} ms
       </text>
-      <text x={left} y={h - 6} fontSize="11" fill="#5b6b82">24h ago</text>
-      <text x={left + plotW / 2} y={h - 6} textAnchor="middle" fontSize="11" fill="#5b6b82">12h ago</text>
-      <text x={w - right} y={h - 6} textAnchor="end" fontSize="11" fill="#5b6b82">Now</text>
+      <text x={left} y={h - 6} fontSize="11" fill="#6e7482">24h ago</text>
+      <text x={left + plotW / 2} y={h - 6} textAnchor="middle" fontSize="11" fill="#6e7482">12h ago</text>
+      <text x={w - right} y={h - 6} textAnchor="end" fontSize="11" fill="#6e7482">Now</text>
     </svg>
   );
 }
@@ -138,6 +200,7 @@ export default function App(): React.ReactElement {
   const [doneSteps, setDoneSteps] = useState<Set<number>>(pipelineState.doneSteps);
   const [lab, setLab] = useState<LabInput>(loadLab);
   const verdict = useMemo(() => recommend(lab), [lab]);
+  const heroP95 = useCountUp(SAMPLE_KPIS.p95Ms);
 
   useEffect(() => {
     try {
@@ -259,59 +322,84 @@ export default function App(): React.ReactElement {
   const step = PIPELINE[activeStep - 1];
   const statusLabel =
     live === 'live'
-      ? 'Live: openai-fast'
+      ? 'Live'
       : live === 'limited'
         ? limitKind === 'rate'
-          ? 'Busy: one reply every ~45s'
-          : 'Daily limit hit'
+          ? 'Busy · ~45s'
+          : 'Daily limit'
         : live === 'offline'
-          ? 'Offline: model not listed'
-          : 'Checking model…';
+          ? 'Offline'
+          : 'Checking…';
   const dotColor =
-    live === 'live' ? 'bg-ok' : live === 'offline' ? 'bg-bad' : live === 'limited' ? 'bg-warn' : 'bg-slate-400';
+    live === 'live' ? 'bg-[#7fa6ff]' : live === 'offline' ? 'bg-bad' : live === 'limited' ? 'bg-warn' : 'bg-slate-400';
 
   return (
-    <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-3 px-3 pb-10 pt-4 sm:gap-3.5 sm:px-4 sm:pb-12 sm:pt-5">
-      <header className="flex flex-nowrap items-center justify-between gap-2 sm:flex-wrap sm:gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[19px] font-extrabold leading-tight tracking-tight sm:text-[22px]">
-            Speed &amp; cost helper
-          </h1>
-          <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
-            Which inference config is best for this workload, and what will it cost?
-          </p>
-          <a href="#optimizer-lab" className={`${BTN} mt-2.5 inline-flex items-center text-white no-underline`}>
-            Start: tune my workload
-          </a>
+    <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-3.5 px-3 pb-10 pt-3.5 sm:gap-4 sm:px-4 sm:pb-12 sm:pt-4">
+      <header className="grid gap-3.5 sm:gap-4 md:grid-cols-[1.65fr_1fr]">
+        <div className="rise relative overflow-hidden rounded-[28px] bg-ink p-5 text-white shadow-[0_26px_54px_-24px_rgba(11,11,14,0.65)] sm:p-7">
+          <div className="dot-sphere pointer-events-none absolute -right-10 -top-12 h-52 w-52 rounded-full opacity-70" />
+          <div className="pointer-events-none absolute -bottom-16 right-24 h-36 w-36 rounded-full bg-accent/35 blur-2xl" />
+          <div className="relative">
+            <span className="inline-flex rounded-full bg-red px-3 py-1 text-[11px] font-extrabold uppercase tracking-[0.14em]">
+              LLMPilotIQ
+            </span>
+            <h1 className="mt-3 text-4xl font-extrabold leading-[1.02] tracking-tight sm:text-6xl">
+              Speed &amp; cost
+              <span className="block text-[#8fb0ff]">helper</span>
+            </h1>
+            <p className="mt-2.5 text-sm font-medium text-gray-300">Best config. Lowest cost.</p>
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <a href="#optimizer-lab" className={`${BTN} inline-flex items-center text-white no-underline`}>
+                Start: tune my workload
+              </a>
+              <span
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-xs font-bold text-white"
+                aria-live="polite"
+              >
+                <span className={`h-[9px] w-[9px] rounded-full ${dotColor}`} />
+                {statusLabel}
+              </span>
+            </div>
+          </div>
         </div>
         <div
-          className="inline-flex shrink-0 items-center gap-2 rounded-full border border-line bg-white px-2.5 py-1.5 text-xs font-semibold sm:px-3 sm:text-[13px]"
-          aria-live="polite"
+          className="rise relative flex min-h-[190px] flex-col justify-between overflow-hidden rounded-[28px] bg-gradient-to-br from-accent via-[#3d74ff] to-[#7fa6ff] p-5 text-white shadow-[0_26px_54px_-24px_rgba(36,91,255,0.75)] sm:p-6"
+          style={{ animationDelay: '90ms' }}
         >
-          <span className={`h-[9px] w-[9px] rounded-full ${dotColor}`} />
-          {statusLabel}
+          <div className="dot-sphere pointer-events-none absolute -bottom-14 -right-10 h-48 w-48 rounded-full opacity-60" />
+          <div className="relative text-[11px] font-bold uppercase tracking-[0.14em] text-white/85">
+            p95 latency · Sample
+          </div>
+          <div className="relative">
+            <div className="text-6xl font-light leading-none tracking-tight sm:text-7xl">
+              {Math.round(heroP95)}
+              <span className="ml-1.5 text-2xl font-semibold">ms</span>
+            </div>
+            <div className="mt-2.5 inline-flex rounded-full bg-black px-3 py-1 text-xs font-bold">
+              Output {SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s
+            </div>
+          </div>
         </div>
       </header>
 
-      <section id="optimizer-lab" className={`${CARD} scroll-mt-4`} aria-label="Optimizer lab">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 className="mb-1 text-[17px] font-bold">Optimizer Lab</h2>
+      <section id="optimizer-lab" className={`${CARD} scroll-mt-4`} style={{ animationDelay: '160ms' }} aria-label="Optimizer lab">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className={LABEL}>Optimizer</div>
+            <h2 className={H2}>Lab</h2>
+          </div>
           <button
             type="button"
-            className="min-h-11 rounded-[10px] border border-line bg-white px-3 py-2 text-sm font-bold text-ink"
+            className="min-h-11 rounded-full bg-gray-100 px-4 py-2 text-sm font-bold text-ink transition hover:bg-ink hover:text-white active:scale-[0.98]"
             onClick={() => setLab(DEFAULT_LAB)}
           >
             Reset lab
           </button>
         </div>
-        <p className="mb-3 text-sm text-muted">
-          Move the sliders. The verdict follows the config rules. Your lab and pipeline progress are saved in
-          this browser.
-        </p>
-        <div className="grid items-stretch gap-3.5 sm:grid-cols-2">
+        <div className="grid items-stretch gap-5 lg:grid-cols-[1fr_1.15fr]">
           <div>
             <div className="mb-3.5">
-              <label htmlFor="prompt-length" className="flex justify-between text-[13px] font-semibold">
+              <label htmlFor="prompt-length" className="flex items-baseline justify-between text-sm font-bold">
                 <span>Prompt length</span>
                 <span>{lab.promptTokens.toLocaleString()} tokens</span>
               </label>
@@ -328,7 +416,7 @@ export default function App(): React.ReactElement {
               />
             </div>
             <div className="mb-3.5">
-              <label htmlFor="shared-start" className="flex justify-between text-[13px] font-semibold">
+              <label htmlFor="shared-start" className="flex items-baseline justify-between text-sm font-bold">
                 <span>Shared start share</span>
                 <span>{lab.sharedPrefixPct}%</span>
               </label>
@@ -344,7 +432,7 @@ export default function App(): React.ReactElement {
               />
             </div>
             <div className="mb-3.5">
-              <label htmlFor="output-spread" className="flex justify-between text-[13px] font-semibold">
+              <label htmlFor="output-spread" className="flex items-baseline justify-between text-sm font-bold">
                 <span>Output spread</span>
                 <span>{lab.outputSpread}/100</span>
               </label>
@@ -360,7 +448,7 @@ export default function App(): React.ReactElement {
               />
             </div>
             <div className="mb-3.5">
-              <label htmlFor="peak-load" className="flex justify-between text-[13px] font-semibold">
+              <label htmlFor="peak-load" className="flex items-baseline justify-between text-sm font-bold">
                 <span>Peak load</span>
                 <span>{lab.concurrency} requests</span>
               </label>
@@ -376,14 +464,14 @@ export default function App(): React.ReactElement {
               />
             </div>
             <div className="mb-3.5">
-              <label htmlFor="goal" className="flex justify-between text-[13px] font-semibold">
+              <label htmlFor="goal" className="flex items-baseline justify-between text-sm font-bold">
                 Goal
               </label>
               <select
                 id="goal"
                 value={lab.goal}
                 onChange={(e) => setLab({ ...lab, goal: e.target.value as Goal })}
-                className="w-full rounded-lg border border-line bg-white p-2"
+                className="min-h-12 w-full rounded-full border border-line bg-gray-50 px-4 py-2 font-semibold"
               >
                 <option value="latency">Lowest latency</option>
                 <option value="throughput">Highest output</option>
@@ -391,73 +479,88 @@ export default function App(): React.ReactElement {
               </select>
             </div>
           </div>
-          <div className="rounded-xl bg-accent-soft p-3.5">
-            <h3 className="mb-2 font-bold">{verdict.headline}</h3>
-            <ul className="my-2 pl-5">
-              {verdict.techniques.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-            {verdict.why.map((w) => (
-              <p key={w} className="my-1.5 text-sm">
-                {w}
-              </p>
-            ))}
-            <p className="text-[13px] text-muted">{verdict.estimatedEffect}</p>
-            <p className="text-sm">
-              <strong>Config:</strong> {verdict.config.batching} · {verdict.config.prefill} · {verdict.config.cache} ·{' '}
-              {verdict.config.quantization} · {verdict.config.decoding}
-            </p>
+          <div className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-accent-soft via-white to-red-soft/60 p-4 sm:p-5">
+            <span className="absolute right-5 top-4 inline-flex rotate-2 items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-xs font-extrabold text-white shadow-lg">
+              ⚡ Estimate
+            </span>
+            <div className="flex flex-wrap items-center gap-4 sm:flex-nowrap">
+              <Ring pct={lab.sharedPrefixPct} />
+              <div className="min-w-0">
+                <div className={LABEL}>Start with</div>
+                <h3 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight">
+                  {verdict.techniques[1] ?? verdict.techniques[0]}
+                </h3>
+                <p className="mt-1 text-sm font-medium text-muted">
+                  {lab.goal === 'latency' ? 'Lowest latency' : lab.goal === 'cost' ? 'Lowest cost' : 'Highest output'} ·{' '}
+                  {lab.concurrency} at peak
+                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {verdict.techniques.map((t, i) => (
+                    <span
+                      key={t}
+                      className={`rounded-full px-3 py-1.5 text-xs font-bold ${
+                        i % 3 === 0
+                          ? 'bg-ink text-white'
+                          : i % 3 === 1
+                            ? 'bg-accent text-white'
+                            : 'bg-white text-ink shadow-sm'
+                      }`}
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-1.5" aria-label="Config">
+              {[verdict.config.batching, verdict.config.prefill, verdict.config.cache, verdict.config.quantization, verdict.config.decoding].map(
+                (c) => (
+                  <span key={c} className="rounded-full border border-line bg-white/85 px-3 py-1.5 text-xs font-semibold">
+                    {c}
+                  </span>
+                ),
+              )}
+            </div>
+            <p className="mt-3 text-xs font-semibold text-muted">Estimate only. Replay to verify.</p>
           </div>
         </div>
-        <h3 className="mt-4 text-[15px] font-bold">The typed function behind this verdict</h3>
-        <div
-          className="max-w-full overflow-x-auto rounded-[10px] bg-ink"
-          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x' }}
-        >
-          <pre className="w-max min-w-full whitespace-pre p-3 text-xs leading-relaxed text-[#e8f0fe]">
-            {RECOMMEND_SNIPPET}
-          </pre>
-        </div>
-        <p className="text-[13px] text-muted">
-          Full source: <code>src/lib/recommend.ts</code> — <code>recommend(input: LabInput): LabVerdict</code>.
-        </p>
       </section>
 
 
-      <section className={CARD} aria-label="Ask Pilot">
-        <h2 className="mb-1 text-[17px] font-bold">Ask Pilot — live model</h2>
-        <p className="mb-3 text-sm text-muted">
-          Model: {POLLINATIONS_MODEL} via Pollinations.ai. No API key, no sign-up. Status is live only when{' '}
-          {POLLINATIONS_MODEL} is actually in the provider’s model list. About one reply every 45 seconds per
-          network.
-        </p>
+      <section className={`${CARD} bg-gradient-to-br from-accent-soft to-white`} style={{ animationDelay: '220ms' }} aria-label="Ask Pilot">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className={LABEL}>Live chat</div>
+            <h2 className={H2}>Ask Pilot</h2>
+          </div>
+          <span className="rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold text-white">
+            {POLLINATIONS_MODEL} · ~45s/reply
+          </span>
+        </div>
         {live === 'offline' && (
-          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
-            The model is offline right now: {POLLINATIONS_MODEL} was not in the provider’s model list. Try again
-            later. No answer will be faked.
+          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">
+            Offline. Try again later. No fake answers.
           </div>
         )}
         {live === 'limited' && limitKind === 'rate' && (
-          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
-            The model is busy right now. It allows about one reply every 45 seconds. No answer was faked. Your
-            question is back in the box — tap Ask to resend.
+          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">
+            Busy. Your question is back in the box. Tap Ask to resend.
           </div>
         )}
         {live === 'limited' && limitKind !== 'rate' && (
-          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">
-            The daily limit was hit. No answer was faked. Try again later.
+          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">
+            Daily limit hit. Try again later.
           </div>
         )}
         <div className="my-3 flex max-h-[52dvh] flex-col gap-2.5 overflow-y-auto pr-0.5">
           {messages.length === 0 && (
-            <p className="text-sm text-muted">Ask about the dashboard numbers, or what to test first.</p>
+            <p className="text-sm font-medium text-muted">What should you test first?</p>
           )}
           {messages.map((m, i) => (
             <div
               key={i}
-              className={`max-w-[96%] whitespace-pre-wrap rounded-xl border border-line px-3 py-2.5 text-sm ${
-                m.role === 'pilot' ? 'self-start bg-accent-soft' : 'self-end bg-slate-100'
+              className={`rise max-w-[92%] whitespace-pre-wrap rounded-[22px] px-4 py-3 text-sm shadow-sm ${
+                m.role === 'pilot' ? 'self-start rounded-bl-md bg-white' : 'self-end rounded-br-md bg-ink text-white'
               }`}
             >
               <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
@@ -469,13 +572,13 @@ export default function App(): React.ReactElement {
             </div>
           ))}
           {retryCountdown !== null && (
-            <div className="max-w-[96%] self-start whitespace-pre-wrap rounded-xl border border-line bg-accent-soft px-3 py-2.5 text-sm">
+            <div className="max-w-[92%] self-start whitespace-pre-wrap rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-sm shadow-sm">
               <strong>Pilot:</strong> Retrying in {retryCountdown}s…
             </div>
           )}
         </div>
         {chatError && (
-          <div className="mt-2.5 rounded-[10px] border border-warn bg-warn-soft px-3 py-2.5 text-sm">{chatError}</div>
+          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">{chatError}</div>
         )}
         <div className="flex items-stretch gap-2">
           <input
@@ -484,150 +587,184 @@ export default function App(): React.ReactElement {
             onKeyDown={(e) => {
               if (e.key === 'Enter') void ask(question);
             }}
-            placeholder="Ask Pilot about this workload…"
+            placeholder="Ask Pilot…"
             aria-label="Ask Pilot"
-            className="min-h-12 min-w-0 flex-1 rounded-[10px] border border-line px-3 py-2.5 text-base"
+            className="min-h-12 min-w-0 flex-1 rounded-full border border-line bg-white px-5 py-2.5 text-base shadow-inner"
           />
           <button
             type="button"
-            className={`${BTN_SECONDARY} min-w-16 shrink-0`}
+            className={`${BTN} min-w-20 shrink-0 bg-ink bg-none shadow-none`}
             disabled={asking || live === 'offline'}
             onClick={() => void ask(question)}
           >
             {asking ? 'Asking…' : 'Ask'}
           </button>
         </div>
-        <div className="mt-2.5 flex flex-col flex-wrap gap-2 sm:flex-row">
-          {PRESET_QUESTIONS.map((q) => (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {PRESET_QUESTIONS.map((q, qi) => (
             <button
               key={q}
               type="button"
               onClick={() => void ask(q)}
               disabled={asking || live === 'offline'}
-              className="min-h-12 w-full rounded-[10px] border border-line bg-white p-3 text-left text-[13px] sm:min-h-0 sm:w-auto sm:rounded-full sm:px-2.5 sm:py-1.5 sm:text-xs"
+              aria-label={q}
+              className="min-h-12 rounded-full border border-line bg-white px-4 py-2 text-left text-[13px] font-bold transition hover:-translate-y-0.5 hover:border-ink active:scale-[0.98] disabled:opacity-55"
             >
-              {q}
+              {['Why 842 ms?', 'Shared prompt?', 'Split prompts?'][qi] ?? q}
             </button>
           ))}
         </div>
       </section>
 
-      <section aria-label="Key metrics">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
-            <div className="text-xs text-muted">p95 latency</div>
-            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">{SAMPLE_KPIS.p95Ms} ms</div>
-            <div className="mt-0.5 text-xs text-muted">24h, sample fleet</div>
-          </div>
-          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
-            <div className="text-xs text-muted">Output</div>
-            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">{SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s</div>
-            <div className="mt-0.5 text-xs text-muted">Across the fleet</div>
-          </div>
-          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
-            <div className="text-xs text-muted">GPU utilization</div>
-            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">{SAMPLE_KPIS.gpuUtilPct}%</div>
-            <div className="mt-0.5 text-xs text-muted">Fleet average, 3× H100 + 1× A10G</div>
-          </div>
-          <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-2.5 sm:p-3.5">
-            <div className="text-xs text-muted">Cost per 1k tokens</div>
-            <div className="mt-1 text-xl font-extrabold sm:text-[26px]">${SAMPLE_KPIS.costPer1k.toFixed(2)}</div>
-            <div className="mt-0.5 text-xs text-muted">Sample fleet rate</div>
-          </div>
+      <section aria-label="Key metrics" className="rise" style={{ animationDelay: '280ms' }}>
+        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+          {[
+            { label: 'p95 latency', value: `${SAMPLE_KPIS.p95Ms} ms`, cls: 'bg-white text-ink', sub: 'text-muted' },
+            { label: 'Output', value: `${SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s`, cls: 'bg-ink text-white', sub: 'text-gray-400' },
+            { label: 'GPU use', value: `${SAMPLE_KPIS.gpuUtilPct}%`, cls: 'bg-gradient-to-br from-accent to-[#7fa6ff] text-white', sub: 'text-white/80' },
+            { label: 'Cost / 1k', value: `$${SAMPLE_KPIS.costPer1k.toFixed(2)}`, cls: 'bg-gradient-to-br from-red to-[#ff4d4d] text-white', sub: 'text-white/85' },
+          ].map((k) => (
+            <div
+              key={k.label}
+              className={`flex min-h-[132px] flex-col justify-between rounded-[26px] p-4 shadow-[0_22px_48px_-24px_rgba(11,11,14,0.45)] transition duration-300 hover:-translate-y-1 sm:p-5 ${k.cls}`}
+            >
+              <div className={`text-[11px] font-bold uppercase tracking-[0.14em] ${k.sub}`}>{k.label}</div>
+              <div>
+                <div className="text-[28px] font-extrabold leading-none tracking-tight sm:text-4xl">{k.value}</div>
+                <div className={`mt-1.5 text-xs font-semibold ${k.sub}`}>Sample</div>
+              </div>
+            </div>
+          ))}
         </div>
-        <p className="mt-2 text-xs text-muted">
-          Sample fleet data for the dashboard. The only live data here is the model status and the Ask Pilot
-          replies above.
-        </p>
       </section>
 
-      <div className="grid items-stretch gap-3.5 md:grid-cols-[1.4fr_1fr]">
-        <section className={CARD} aria-label="Performance">
-          <h2 className="mb-1 text-[17px] font-bold">Performance, last 24h</h2>
-          <p className="mb-3 text-sm text-muted">p95 latency in ms. Sample data.</p>
+      <div className="grid items-stretch gap-3.5 sm:gap-4 md:grid-cols-[1.45fr_1fr]">
+        <section className={CARD} style={{ animationDelay: '340ms' }} aria-label="Performance">
+          <div className={LABEL}>Last 24h · Sample</div>
+          <h2 className={`${H2} mb-3`}>p95 latency</h2>
           <Chart />
         </section>
 
-        <section className={CARD} aria-label="GPU fleet">
-          <h2 className="mb-1 text-[17px] font-bold">GPU fleet</h2>
-          <p className="mb-3 text-sm text-muted">3× H100 80GB + 1× A10G 24GB. Average 81.3%.</p>
-          {GPU_FLEET.map((g) => (
-            <div key={g.name} className="flex justify-between border-b border-line py-1.5 last:border-b-0">
-              <span>
-                {g.name} · {g.model}
-              </span>
-              <span>
-                {g.utilPct}% · {g.tempC}°C ·{' '}
-                <span
-                  className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold ${
-                    g.status === 'Healthy' ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn'
-                  }`}
-                >
-                  {g.status}
-                </span>
-              </span>
+        <section
+          className="rise relative overflow-hidden rounded-[26px] bg-ink p-4 text-white shadow-[0_26px_54px_-24px_rgba(11,11,14,0.7)] transition duration-300 hover:-translate-y-0.5 sm:p-5"
+          style={{ animationDelay: '400ms' }}
+          aria-label="GPU fleet"
+        >
+          <div className="dot-sphere pointer-events-none absolute -right-12 -top-14 h-44 w-44 rounded-full opacity-50" />
+          <div className="relative">
+            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-400">GPU fleet · Sample</div>
+            <div className="mb-4 mt-1 flex items-baseline gap-2">
+              <span className="text-5xl font-light tracking-tight">81.3%</span>
+              <span className="text-sm font-semibold text-gray-400">avg use</span>
             </div>
-          ))}
+            <div className="flex flex-col gap-3">
+              {GPU_FLEET.map((g) => (
+                <div key={g.name}>
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
+                    <span className="font-bold">
+                      {g.name} <span className="font-medium text-gray-400">{g.model}</span>
+                    </span>
+                    <span className="flex items-center gap-2 font-semibold">
+                      {g.utilPct}% · {g.tempC}°C
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                          g.status === 'Healthy' ? 'bg-accent text-white' : 'bg-red text-white'
+                        }`}
+                      >
+                        {g.status}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className={`h-full rounded-full transition-all duration-700 ${
+                        g.status === 'Healthy' ? 'bg-gradient-to-r from-accent to-[#7fa6ff]' : 'bg-red'
+                      }`}
+                      style={{ width: `${g.utilPct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
       </div>
 
-      <section className={CARD} aria-label="Models">
-        <h2 className="mb-1 text-[17px] font-bold">Models</h2>
-        <p className="mb-3 text-sm text-muted">Simple table. Sample data.</p>
-        <table className="w-full border-collapse text-sm">
-          <thead>
-            <tr>
-              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Model</th>
-              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Engine</th>
-              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">p95</th>
-              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Output</th>
-              <th className="border-b border-line px-1 py-2 text-left text-xs font-semibold text-muted">Cost / 1k</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MODELS.map((m) => (
-              <tr key={m.name}>
-                <td className="border-b border-line px-1 py-2 text-left">{m.name}</td>
-                <td className="border-b border-line px-1 py-2 text-left">{m.engine}</td>
-                <td className="border-b border-line px-1 py-2 text-left">{m.p95Ms} ms</td>
-                <td className="border-b border-line px-1 py-2 text-left">{m.tokPerSec.toLocaleString()} tok/s</td>
-                <td className="border-b border-line px-1 py-2 text-left">${m.costPer1k.toFixed(2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <h3 className="mt-4 text-[15px] font-bold">Recommendations</h3>
-        <ul className="my-2 pl-5">
-          {RECOMMENDATIONS.map((r) => (
-            <li key={r.title} className="mb-1.5">
-              <strong>{r.title}:</strong> {r.detail}
-            </li>
+      <section className={CARD} style={{ animationDelay: '460ms' }} aria-label="Models">
+        <div className={LABEL}>Models · Sample</div>
+        <h2 className={`${H2} mb-4`}>Compare</h2>
+        <div className="grid gap-3.5 sm:grid-cols-3">
+          {MODELS.map((m, i) => (
+            <article
+              key={m.name}
+              className={`rounded-[24px] p-4 transition duration-300 hover:-translate-y-1 ${
+                i === 0
+                  ? 'bg-gradient-to-br from-accent to-[#7fa6ff] text-white'
+                  : i === 1
+                    ? 'bg-ink text-white'
+                    : 'bg-gray-100 text-ink'
+              }`}
+            >
+              <div className="text-sm font-extrabold">{m.name}</div>
+              <div className="mt-3 text-4xl font-light tracking-tight">
+                {m.p95Ms}
+                <span className="ml-1 text-base font-semibold">ms</span>
+              </div>
+              <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-bold">
+                <span className={`rounded-full px-2.5 py-1 ${i === 2 ? 'bg-white' : 'bg-white/20'}`}>
+                  {m.tokPerSec.toLocaleString()} tok/s
+                </span>
+                <span className={`rounded-full px-2.5 py-1 ${i === 2 ? 'bg-red text-white' : 'bg-red text-white'}`}>
+                  ${m.costPer1k.toFixed(2)} / 1k
+                </span>
+              </div>
+            </article>
           ))}
-        </ul>
+        </div>
+        <h3 className="mb-2.5 mt-5 text-base font-extrabold tracking-tight">Try first</h3>
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          {RECOMMENDATIONS.map((r, i) => (
+            <div key={r.title} className="rounded-[20px] border border-line bg-white p-3.5">
+              <span
+                className={`mb-2 inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold text-white ${
+                  i === 0 ? 'bg-red' : i === 1 ? 'bg-accent' : 'bg-ink'
+                }`}
+              >
+                {i + 1}
+              </span>
+              <div className="text-sm font-extrabold leading-snug">{r.title}</div>
+              <p className="mt-1 text-[13px] leading-snug text-muted">{r.detail}</p>
+            </div>
+          ))}
+        </div>
       </section>
 
-      <section className={CARD} aria-label="Pipeline">
-        <h2 className="mb-1 text-[17px] font-bold">Full process — 7 steps</h2>
-        <p className="mb-3 text-sm text-muted">Tap a step to see its exit gate. A step is done only when its gate passes.</p>
+      <section className={CARD} style={{ animationDelay: '520ms' }} aria-label="Pipeline">
+        <div className={LABEL}>Process</div>
+        <h2 className={`${H2} mb-4`}>7 steps</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 sm:gap-3">
           {PIPELINE.map((s) => (
             <button
               key={s.id}
               type="button"
-              className={`rounded-xl border bg-white p-2 text-left text-ink sm:p-2.5 ${
-                s.id === activeStep ? 'border-accent bg-accent-soft' : doneSteps.has(s.id) ? 'border-ok' : 'border-line'
+              className={`min-h-[76px] rounded-[22px] border p-3 text-left transition duration-300 hover:-translate-y-0.5 active:scale-[0.98] ${
+                s.id === activeStep
+                  ? 'border-transparent bg-gradient-to-br from-accent to-[#7fa6ff] text-white shadow-[0_18px_36px_-18px_rgba(36,91,255,0.8)]'
+                  : doneSteps.has(s.id)
+                    ? 'border-transparent bg-ink text-white'
+                    : 'border-line bg-gray-50 text-ink'
               }`}
               onClick={() => setActiveStep(s.id)}
               aria-pressed={s.id === activeStep}
             >
-              <div className="text-xs font-bold text-muted">
+              <div className={`text-[11px] font-extrabold uppercase tracking-[0.12em] ${s.id === activeStep || doneSteps.has(s.id) ? 'text-white/80' : 'text-muted'}`}>
                 Step {s.id} {doneSteps.has(s.id) ? '· done' : ''}
               </div>
               <div className="mt-0.5 text-[13px] font-bold sm:text-sm">{s.name}</div>
             </button>
           ))}
         </div>
-        <div className="mt-3 rounded-[10px] bg-accent-soft p-3 text-sm">
+        <div className="mt-3.5 rounded-[22px] bg-gradient-to-br from-accent-soft to-white p-4 text-sm">
           <strong>
             Step {step.id}: {step.name}
           </strong>
@@ -667,25 +804,28 @@ export default function App(): React.ReactElement {
         </div>
       </section>
 
-      <section className={CARD} aria-label="Config options">
-        <h2 className="mb-1 text-[17px] font-bold">Config options</h2>
-        <p className="mb-3 text-sm text-muted">Plain config language only. Nothing here is a measured result from this prototype.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <section className={CARD} style={{ animationDelay: '580ms' }} aria-label="Config options">
+        <div className={LABEL}>Options</div>
+        <h2 className={`${H2} mb-4`}>Config</h2>
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {CONFIG_OPTIONS.map((o) => (
-            <article key={o.id} className="rounded-xl border border-line p-3.5">
-              <h3 className="mb-1 text-[15px] font-bold">{o.name}</h3>
-              <p className="my-1.5 text-sm text-muted">{o.what}</p>
-              <p className="text-sm">
-                <strong>Use when:</strong> {o.useWhen}
+            <article
+              key={o.id}
+              className="rounded-[24px] bg-gray-50 p-4 transition duration-300 hover:-translate-y-1 hover:bg-accent-soft"
+            >
+              <span className="mb-3 block h-2.5 w-10 rounded-full bg-gradient-to-r from-accent to-red" />
+              <h3 className="text-base font-extrabold tracking-tight">{o.name}</h3>
+              <p className="mt-1.5 text-sm leading-snug text-muted">{o.what}</p>
+              <p className="mt-2.5 inline-flex rounded-full bg-white px-3 py-1 text-xs font-bold shadow-sm">
+                {o.useWhen}
               </p>
             </article>
           ))}
         </div>
       </section>
 
-      <footer className="mt-6 text-[13px] text-muted">
-        LLMPilotIQ 0.1.0 · Inference Performance Lab · No billing · Verdicts are rule-based estimates,
-        not measured benchmarks. Dashboard KPIs are sample fleet data.
+      <footer className="rise pb-2 pt-2 text-center text-xs font-semibold text-muted" style={{ animationDelay: '640ms' }}>
+        LLMPilotIQ · Estimates, not benchmarks · Sample fleet
       </footer>
     </div>
   );

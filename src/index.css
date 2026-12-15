@@ -1,19 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --color-page: #f4f6fa;
-  --color-ink: #0f1e33;
-  --color-muted: #5b6b82;
-  --color-line: #dbe3ee;
-  --color-accent: #2563eb;
-  --color-accent-soft: #e8f0fe;
-  --color-ok: #15803d;
-  --color-ok-soft: #dcfce7;
-  --color-warn: #b45309;
-  --color-warn-soft: #fef3c7;
-  --color-bad: #b91c1c;
-  --color-bad-soft: #fee2e2;
-  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-page: #eceef3;
+  --color-ink: #0b0b0e;
+  --color-muted: #6e7482;
+  --color-line: #e3e7f0;
+  --color-accent: #245bff;
+  --color-accent-soft: #e4ebff;
+  --color-red: #e11d2e;
+  --color-red-soft: #ffe4e7;
+  --color-ok: #245bff;
+  --color-ok-soft: #e4ebff;
+  --color-warn: #e11d2e;
+  --color-warn-soft: #ffe4e7;
+  --color-bad: #e11d2e;
+  --color-bad-soft: #ffe4e7;
+  --font-sans: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 :root {
@@ -21,12 +23,114 @@
 }
 
 body {
-  background: var(--color-page);
+  background:
+    radial-gradient(560px 320px at 88% -60px, rgba(36, 91, 255, 0.16), transparent 65%),
+    radial-gradient(520px 300px at -80px 12%, rgba(225, 29, 46, 0.1), transparent 65%),
+    linear-gradient(180deg, #f2f3f7 0%, var(--color-page) 340px);
   color: var(--color-ink);
 }
 
 @layer base {
   a {
     color: var(--color-accent);
+  }
+}
+
+/* Bento entrance: staggered fade + rise, ease-out like the reference loop. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.rise {
+  animation: rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Chart line draws itself left to right. */
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.draw-line {
+  stroke-dasharray: 1;
+  animation: draw-line 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+}
+
+/* Progress ring sweeps when its value changes. */
+.ring-arc {
+  transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Dotted halftone sphere motif. */
+.dot-sphere {
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.55) 1.6px, transparent 1.7px);
+  background-size: 11px 11px;
+  -webkit-mask-image: radial-gradient(circle at 50% 42%, black 0 58%, transparent 72%);
+  mask-image: radial-gradient(circle at 50% 42%, black 0 58%, transparent 72%);
+}
+
+/* Chunky pill sliders. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-accent), #7fa6ff);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -8px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--color-ink);
+  box-shadow: 0 6px 16px -6px rgba(11, 11, 14, 0.45);
+  transition: transform 0.15s ease;
+}
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+  border-color: var(--color-red);
+}
+input[type="range"]::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--color-accent), #7fa6ff);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--color-ink);
+  box-shadow: 0 6px 16px -6px rgba(11, 11, 14, 0.45);
+}
+
+:focus-visible {
+  outline: 3px solid rgba(36, 91, 255, 0.55);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .draw-line {
+    animation: none;
+  }
+  .ring-arc {
+    transition: none;
   }
 }

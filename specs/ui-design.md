@@ -1,7 +1,14 @@
 # LLMPilotIQ — UI Design (global spec)
 
 Stack: React 19 + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`).
-**Light mode only.** Clean and simple — only the info needed.
+**Light mode only.** Bento-card redesign (2026-12-14) after the Dribbble
+"AI Dashboard" shot 27173126: very rounded cards (24–28px), pill buttons,
+soft blue-tinted shadows, huge numerals, progress ring, dotted-sphere
+motifs, overlapping badges. Palette is red / black / white / gray / blue
+only. Less words: short labels, chips instead of paragraphs, no code
+snippet in the UI. Motion: staggered fade-rise entrance, ease-out
+count-ups (hero p95, ring), chart line draws in, ring sweeps on change,
+hover lift on cards; all disabled under `prefers-reduced-motion`.
 
 ## Page order (top to bottom)
 
@@ -12,7 +19,7 @@ Stack: React 19 + TypeScript + Tailwind CSS v4 (`@tailwindcss/vite`).
    hit / Offline / Checking).
 2. **Optimizer Lab** — first section. Labelled sliders (prompt length,
    shared prefix, output spread, concurrency, goal) + verdict card +
-   the typed `recommend()` snippet. Settings persist in `localStorage`;
+   technique/config chips. Settings persist in `localStorage`;
    Reset lab restores defaults.
 3. **Ask Pilot** — live-model chat, grounded in the current lab settings
    and verdict plus the labelled sample numbers. See
