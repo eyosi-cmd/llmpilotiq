@@ -27,7 +27,7 @@ GET https://text.pollinations.ai/models
 ### 2. Ask the model
 
 ```
-GET https://text.pollinations.ai/{encodeURIComponent(prompt)}?model=openai-fast
+POST https://text.pollinations.ai/openai  {model:"openai-fast", messages:[{role:"user",content:prompt}]}  (GET prompt-in-URL broke 2026-12-14: HTTP 400 provider alias bug)
 ```
 
 - `prompt` is the full context string: system prompt + dashboard

@@ -78,8 +78,18 @@ function parseWaitSecondsFromText(text: string): number | null {
 /** Ask the live model. No API key. Returns a clear limit message on 429. */
 export async function askPilot(prompt: string, signal: AbortSignal): Promise<AskResult> {
   const started = performance.now();
-  const url = `${POLLINATIONS_BASE}/${encodeURIComponent(prompt)}?model=${POLLINATIONS_MODEL}`;
-  const res = await fetch(url, { signal });
+  // POST chat-completions, not GET prompt-in-URL: on 2026-12-14 the GET
+  // route started returning HTTP 400 (provider alias bug), while POST
+  // with the same model works and has no URL-length limit.
+  const res = await fetch(`${POLLINATIONS_BASE}/openai`, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: POLLINATIONS_MODEL,
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
   const ms = Math.round(performance.now() - started);
   if (res.status === 402) {
     // Rate limit: about one reply every 45 seconds per network.
@@ -113,7 +123,10 @@ export async function askPilot(prompt: string, signal: AbortSignal): Promise<Ask
       text: `The model returned HTTP ${res.status}. No answer was faked. Check your connection and try again.`,
     };
   }
-  const text = (await res.text()).trim();
+  const data = (await res.json().catch(() => null)) as {
+    choices?: { message?: { content?: string } }[];
+  } | null;
+  const text = (data?.choices?.[0]?.message?.content ?? '').trim();
   if (!text) {
     return {
       ok: false,

@@ -90,7 +90,7 @@ function Ring({ pct }: { pct: number }): React.ReactElement {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <div className="text-[38px] font-extrabold leading-none tracking-tight">{Math.round(shown)}%</div>
+        <div className="text-[38px] font-extrabold leading-none tracking-tight text-accent">{Math.round(shown)}%</div>
         <div className={LABEL}>Shared start</div>
       </div>
       <div className="absolute -left-3 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-ink shadow-lg">
@@ -311,20 +311,19 @@ export default function App(): React.ReactElement {
           !result.ok && result.retryable && attempts >= 3
             ? `The model is still busy after 3 retries. It allows about one reply every ${result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS} seconds. Your question is back in the box — tap Ask to resend. No answer was faked.`
             : result.text;
-        setMessages((prev) => [...prev, { role: 'pilot', text: finalText, ms: result.ms }]);
-        if (!result.ok) {
+        if (result.ok) {
+          setMessages((prev) => [...prev, { role: 'pilot', text: finalText, ms: result.ms }]);
+        } else {
+          // One error banner only — no duplicate pilot bubble.
           // Never lose the question: put it back in the input on any failure.
           setQuestion(q);
-          if (!result.limited) setChatError(result.text);
+          if (!result.limited) setChatError(finalText);
         }
       } catch {
         if (controller.signal.aborted) return;
         setLive('offline');
         setQuestion(q);
-        setMessages((prev) => [
-          ...prev,
-          { role: 'pilot', text: 'Could not reach the model. Check your connection and try again. No answer was faked.' },
-        ]);
+        setChatError('Could not reach the model. Check your connection and try again. No answer was faked.');
       } finally {
         setRetryCountdown(null);
         setAsking(false);
