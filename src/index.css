@@ -25,6 +25,8 @@ body {
   color: var(--color-ink);
 }
 
-a {
-  color: var(--color-accent);
+@layer base {
+  a {
+    color: var(--color-accent);
+  }
 }

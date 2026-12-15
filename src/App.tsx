@@ -280,7 +280,7 @@ export default function App(): React.ReactElement {
           <p className="mt-1 text-xs leading-snug text-muted sm:text-sm">
             Which inference config is best for this workload, and what will it cost?
           </p>
-          <a href="#optimizer-lab" className={`${BTN} mt-2.5 inline-flex items-center text-white no-underline [color:#fff]`}>
+          <a href="#optimizer-lab" className={`${BTN} mt-2.5 inline-flex items-center text-white no-underline`}>
             Start: tune my workload
           </a>
         </div>
