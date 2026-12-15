@@ -78,18 +78,25 @@ function parseWaitSecondsFromText(text: string): number | null {
 /** Ask the live model. No API key. Returns a clear limit message on 429. */
 export async function askPilot(prompt: string, signal: AbortSignal): Promise<AskResult> {
   const started = performance.now();
-  // POST chat-completions, not GET prompt-in-URL: on 2026-12-14 the GET
-  // route started returning HTTP 400 (provider alias bug), while POST
-  // with the same model works and has no URL-length limit.
-  const res = await fetch(`${POLLINATIONS_BASE}/openai`, {
-    method: 'POST',
-    signal,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: POLLINATIONS_MODEL,
-      messages: [{ role: 'user', content: prompt }],
-    }),
-  });
+  // POST chat-completions, not GET prompt-in-URL. Provider alias bug
+  // 2026-12-14: model "openai-fast" (and "openai") return HTTP 400
+  // 'Invalid model or alias: "openai/gpt-6-luna:classic"', while the
+  // same model's "gpt-oss" alias works. Try aliases in order on 400.
+  let res: Response | null = null;
+  for (const model of ['gpt-oss', 'ovh-reasoning', POLLINATIONS_MODEL]) {
+    res = await fetch(`${POLLINATIONS_BASE}/openai`, {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+    if (res.status !== 400) break;
+    await res.text().catch(() => '');
+  }
+  if (!res) throw new Error('No response from model provider');
   const ms = Math.round(performance.now() - started);
   if (res.status === 402) {
     // Rate limit: about one reply every 45 seconds per network.
