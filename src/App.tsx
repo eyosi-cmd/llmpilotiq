@@ -4,7 +4,7 @@ import { PIPELINE } from './lib/pipeline';
 import { CONFIG_OPTIONS } from './lib/configOptions';
 import { recommend } from './lib/recommend';
 import { askPilot, checkPilot, MAX_QUESTION_LENGTH } from './lib/askPilot';
-import { CHART_24H, GPU_FLEET, MODELS, PRESET_QUESTIONS, RECOMMENDATIONS, SAMPLE_KPIS } from './lib/sampleData';
+import { CHART_24H, GPU_FLEET, MODELS, PRESET_QUESTIONS, SAMPLE_KPIS } from './lib/sampleData';
 
 const CARD =
   'rise rounded-[26px] border border-white/70 bg-white p-4 shadow-[0_22px_48px_-22px_rgba(36,91,255,0.35)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_28px_56px_-22px_rgba(36,91,255,0.45)] sm:p-5';
@@ -15,36 +15,8 @@ const BTN_SECONDARY =
 const LABEL = 'text-[11px] font-bold uppercase tracking-[0.14em] text-muted';
 const H2 = 'text-xl font-extrabold tracking-tight sm:text-2xl';
 
-/** Ease-out count-up, like the reference loop. Animates on mount and on change. */
-function useCountUp(target: number, durationMs = 1100): number {
-  const [value, setValue] = useState(0);
-  const fromRef = useRef(0);
-  useEffect(() => {
-    const from = fromRef.current;
-    if (from === target || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      fromRef.current = target;
-      setValue(target);
-      return;
-    }
-    let raf = 0;
-    const started = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - started) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const current = from + (target - from) * eased;
-      fromRef.current = current;
-      setValue(current);
-      if (t < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, durationMs]);
-  return value;
-}
-
 /** Thick progress ring with a huge center number. */
 function Ring({ pct }: { pct: number }): React.ReactElement {
-  const shown = useCountUp(pct, 750);
   const r = 62;
   const circumference = 2 * Math.PI * r;
   return (
@@ -66,12 +38,12 @@ function Ring({ pct }: { pct: number }): React.ReactElement {
           strokeWidth="15"
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - Math.min(100, Math.max(0, shown)) / 100)}
+          strokeDashoffset={circumference * (1 - pct / 100)}
           className="ring-arc"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <div className="text-[38px] font-extrabold leading-none tracking-tight text-accent">{Math.round(shown)}%</div>
+        <div className="text-[38px] font-extrabold leading-none tracking-tight text-accent">{pct}%</div>
         <div className={LABEL}>Shared start</div>
       </div>
       <div className="absolute -left-3 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-ink shadow-lg">
@@ -82,8 +54,8 @@ function Ring({ pct }: { pct: number }): React.ReactElement {
 }
 
 function Chart(): React.ReactElement {
-  const min = 700;
-  const max = 1100;
+  const min = Math.floor(Math.min(...CHART_24H) / 100) * 100 - 100;
+  const max = Math.ceil(Math.max(...CHART_24H) / 100) * 100;
   const w = 640;
   const h = 190;
   const left = 44;
@@ -99,33 +71,33 @@ function Chart(): React.ReactElement {
   const peakIdx = CHART_24H.indexOf(peak);
   const latest = CHART_24H[CHART_24H.length - 1];
   return (
+    <>
     <svg
       viewBox={`0 0 ${w} ${h}`}
       width="100%"
       role="img"
-      aria-label={`p95 latency over the last 24 hours, sample data. Peak ${peak} milliseconds, latest ${latest} milliseconds.`}
+      aria-label={`Illustrative p95 latency for ${CHART_24H.length} example hours, not measured. Peak ${peak} milliseconds, final hour ${latest} milliseconds.`}
     >
-      {[700, 900, 1100].map((tick) => (
+      {[min, (min + max) / 2, max].map((tick) => (
         <g key={tick}>
           <line x1={left} x2={w - right} y1={y(tick)} y2={y(tick)} stroke="#e3e7f0" strokeWidth="1" />
-          <text x={left - 6} y={y(tick) + 4} textAnchor="end" fontSize="11" fill="#6e7482">
+          <text x={left - 6} y={y(tick) + 4} textAnchor="end" fontSize="15" fill="#6e7482">
             {tick}
           </text>
         </g>
       ))}
       <polyline points={points} fill="none" stroke="#245bff" strokeWidth="3" strokeLinecap="round" pathLength={1} className="draw-line" />
       <circle cx={x(peakIdx)} cy={y(peak)} r="4" fill="#e11d2e" />
-      <text x={x(peakIdx)} y={y(peak) - 8} textAnchor="middle" fontSize="11" fontWeight="700" fill="#e11d2e">
-        Peak {peak} ms
-      </text>
       <circle cx={x(CHART_24H.length - 1)} cy={y(latest)} r="4" fill="#245bff" />
-      <text x={w - right} y={y(latest) - 8} textAnchor="end" fontSize="11" fontWeight="700" fill="#245bff">
-        Now {latest} ms
-      </text>
-      <text x={left} y={h - 6} fontSize="11" fill="#6e7482">24h ago</text>
-      <text x={left + plotW / 2} y={h - 6} textAnchor="middle" fontSize="11" fill="#6e7482">12h ago</text>
-      <text x={w - right} y={h - 6} textAnchor="end" fontSize="11" fill="#6e7482">Now</text>
+      <text x={left} y={h - 6} fontSize="15" fill="#6e7482">Hour 1</text>
+      <text x={x(11)} y={h - 6} textAnchor="middle" fontSize="15" fill="#6e7482">Hour 12</text>
+      <text x={w - right} y={h - 6} textAnchor="end" fontSize="15" fill="#6e7482">Hour {CHART_24H.length}</text>
     </svg>
+    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-muted">
+      <span>Peak: {peak.toLocaleString()} ms</span>
+      <span>Final hour: {latest.toLocaleString()} ms</span>
+    </div>
+    </>
   );
 }
 
@@ -193,8 +165,8 @@ export default function App(): React.ReactElement {
   const [activeStep, setActiveStep] = useState(pipelineState.activeStep);
   const [doneSteps, setDoneSteps] = useState<Set<number>>(pipelineState.doneSteps);
   const [lab, setLab] = useState<LabInput>(loadLab);
+  const [showExample, setShowExample] = useState(false);
   const verdict = useMemo(() => recommend(lab), [lab]);
-  const heroP95 = useCountUp(SAMPLE_KPIS.p95Ms);
 
   useEffect(() => {
     try {
@@ -254,16 +226,15 @@ export default function App(): React.ReactElement {
       setPendingQuestion(q);
       const controller = new AbortController();
       askController.current = controller;
-      const asksAboutSample = /\b(?:sample|example|dashboard|842)\b/i.test(q);
+      const asksAboutSample = /\b(?:sample|example|demo|dashboard)\b/i.test(q) || q.includes(String(SAMPLE_KPIS.p95Ms));
       const sample = asksAboutSample
-        ? `Dashboard example only (not the user's fleet): sample p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
-          `output ${SAMPLE_KPIS.tokPerSec} tok/s, GPU ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k} per 1k tokens. ` +
-          `Sample fleet: 3x H100 + 1x A10G. `
-        : 'There are no measured benchmarks for this workload. ';
-      const context = sample +
-        `User's Optimizer Lab now: prompt ${lab.promptTokens} tokens, shared start ${lab.sharedPrefixPct}%, ` +
+        ? `Fictional dashboard example, not benchmark data: last example hour p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
+          `output ${SAMPLE_KPIS.tokPerSec} tok/s, mean GPU use ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k.toFixed(2)} per 1k tokens. `
+        : '';
+      const context = 'No benchmark runs or live fleet telemetry are available in this app. ' + sample +
+        `Current editable lab inputs, not measured: prompt ${lab.promptTokens} tokens, shared start ${lab.sharedPrefixPct}%, ` +
         `output spread ${lab.outputSpread}/100, peak load ${lab.concurrency} requests, goal ${lab.goal}. ` +
-        `Lab verdict: ${verdict.headline} Techniques: ${verdict.techniques.join(', ')}. ` +
+        `Rule-based lab suggestion: ${verdict.headline} Techniques: ${verdict.techniques.join(', ')}. ` +
         `Config: ${verdict.config.batching}; ${verdict.config.prefill}; ${verdict.config.cache}; ` +
         `${verdict.config.quantization}; ${verdict.config.decoding}.\n` +
         `Question: ${q}`;
@@ -315,7 +286,7 @@ export default function App(): React.ReactElement {
               Speed &amp; cost
               <span className="block text-[#8fb0ff]">helper</span>
             </h1>
-            <p className="mt-2.5 text-sm font-medium text-gray-300">Find a starting config and measure what it costs.</p>
+            <p className="mt-2.5 text-sm font-medium text-gray-300">Find a starting config to test on your own hardware.</p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <a href="#optimizer-lab" className={`${BTN} inline-flex items-center text-white no-underline`}>
                 Start: tune my workload
@@ -336,16 +307,12 @@ export default function App(): React.ReactElement {
         >
           <div className="dot-sphere pointer-events-none absolute -bottom-14 -right-10 h-48 w-48 rounded-full opacity-60" />
           <div className="relative text-[11px] font-bold uppercase tracking-[0.14em] text-white/85">
-            p95 latency · Sample
+            Benchmark status
           </div>
           <div className="relative">
-            <div className="text-6xl font-light leading-none tracking-tight sm:text-7xl">
-              {Math.round(heroP95)}
-              <span className="ml-1.5 text-2xl font-semibold">ms</span>
-            </div>
-            <div className="mt-2.5 inline-flex rounded-full bg-black px-3 py-1 text-xs font-bold">
-              Output {SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s
-            </div>
+            <h2 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">No measured results</h2>
+            <p className="mt-2 max-w-sm text-sm font-medium text-white">No benchmark runner or GPU telemetry is connected. Lab settings give you a starting point to test on your own hardware.</p>
+            <a href="#example-dashboard" onClick={() => setShowExample(true)} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-ink px-4 text-xs font-bold text-white">See the fictional example ↓</a>
           </div>
         </div>
       </header>
@@ -364,6 +331,7 @@ export default function App(): React.ReactElement {
             Reset lab
           </button>
         </div>
+        <p className="mb-4 text-sm font-medium text-muted">Set these inputs for your workload. Reset restores example values, not measurements.</p>
         <div className="grid items-stretch gap-5 lg:grid-cols-[1fr_1.15fr]">
           <div>
             <div className="mb-3.5">
@@ -385,7 +353,7 @@ export default function App(): React.ReactElement {
             </div>
             <div className="mb-3.5">
               <label htmlFor="shared-start" className="flex items-baseline justify-between text-sm font-bold">
-                <span>Shared start share</span>
+                <span>Shared prefix (share of prompt tokens)</span>
                 <span>{lab.sharedPrefixPct}%</span>
               </label>
               <input
@@ -489,7 +457,7 @@ export default function App(): React.ReactElement {
                 ),
               )}
             </div>
-            <p className="mt-3 text-xs font-semibold text-muted">Estimate only. Replay to verify.</p>
+            <p className="mt-3 text-xs font-semibold text-muted">Rule-based suggestion. Test on your own hardware to measure results.</p>
           </div>
         </div>
       </section>
@@ -525,9 +493,12 @@ export default function App(): React.ReactElement {
                 m.role === 'pilot' ? 'self-start rounded-bl-md bg-white' : 'self-end rounded-br-md bg-ink text-white'
               }`}>
                 <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
-                {m.role === 'pilot' && (
+                {m.role === 'pilot' && (m.ms !== undefined || m.modelLabel) && (
                   <div className="mt-1.5 text-xs text-muted">
-                    Reply in {(m.ms / 1000).toFixed(1)}s{m.modelLabel && ` · ${m.modelLabel}`}
+                    {m.ms !== undefined && <span title="Measured on the server from the start of the provider request through its complete response. Does not include the trip between your browser and our server.">
+                      Server reply: {m.ms < 50 ? '<0.1' : (m.ms / 1000).toFixed(1)}s
+                    </span>}
+                    {m.modelLabel && `${m.ms !== undefined ? ' · ' : ''}${m.modelLabel}`}
                   </div>
                 )}
               </div>
@@ -579,138 +550,129 @@ export default function App(): React.ReactElement {
             <button key={q} type="button" onClick={() => setup === 'ready' ? void ask(q) : setQuestion(q)} disabled={asking}
               aria-label={q}
               className="min-h-11 rounded-full border border-line bg-white px-4 py-2 text-left text-[13px] font-bold transition hover:border-ink active:scale-[0.98] disabled:opacity-55">
-              {['Why 842 ms?', 'Shared prompt?', 'Split prompts?'][qi] ?? q}
+              {['What is p95?', 'Shared prompt?', 'Split prompts?'][qi] ?? q}
             </button>
           ))}
         </div>
       </section>
 
-      <section aria-label="Key metrics" className="rise" style={{ animationDelay: '280ms' }}>
-        <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-          {[
-            { label: 'p95 latency', value: `${SAMPLE_KPIS.p95Ms} ms`, cls: 'bg-white text-ink', sub: 'text-muted' },
-            { label: 'Output', value: `${SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s`, cls: 'bg-ink text-white', sub: 'text-gray-400' },
-            { label: 'GPU use', value: `${SAMPLE_KPIS.gpuUtilPct}%`, cls: 'bg-gradient-to-br from-accent to-[#7fa6ff] text-white', sub: 'text-white/80' },
-            { label: 'Cost / 1k', value: `$${SAMPLE_KPIS.costPer1k.toFixed(2)}`, cls: 'bg-gradient-to-br from-red to-[#ff4d4d] text-white', sub: 'text-white/85' },
-          ].map((k) => (
-            <div
-              key={k.label}
-              className={`flex min-h-[132px] flex-col justify-between rounded-[26px] p-4 shadow-[0_22px_48px_-24px_rgba(11,11,14,0.45)] transition duration-300 hover:-translate-y-1 sm:p-5 ${k.cls}`}
-            >
-              <div className={`text-[11px] font-bold uppercase tracking-[0.14em] ${k.sub}`}>{k.label}</div>
-              <div>
-                <div className="text-[28px] font-extrabold leading-none tracking-tight sm:text-4xl">{k.value}</div>
-                <div className={`mt-1.5 text-xs font-semibold ${k.sub}`}>Sample</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <div className="grid items-stretch gap-3.5 sm:gap-4 md:grid-cols-[1.45fr_1fr]">
-        <section className={CARD} style={{ animationDelay: '340ms' }} aria-label="Performance">
-          <div className={LABEL}>Last 24h · Sample</div>
-          <h2 className={`${H2} mb-3`}>p95 latency</h2>
-          <Chart />
-        </section>
-
-        <section
-          className="rise relative overflow-hidden rounded-[26px] bg-ink p-4 text-white shadow-[0_26px_54px_-24px_rgba(11,11,14,0.7)] transition duration-300 hover:-translate-y-0.5 sm:p-5"
-          style={{ animationDelay: '400ms' }}
-          aria-label="GPU fleet"
-        >
-          <div className="dot-sphere pointer-events-none absolute -right-12 -top-14 h-44 w-44 rounded-full opacity-50" />
-          <div className="relative">
-            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-400">GPU fleet · Sample</div>
-            <div className="mb-4 mt-1 flex items-baseline gap-2">
-              <span className="text-5xl font-light tracking-tight">{SAMPLE_KPIS.gpuUtilPct}%</span>
-              <span className="text-sm font-semibold text-gray-400">avg use</span>
-            </div>
-            <div className="flex flex-col gap-3">
-              {GPU_FLEET.map((g) => (
-                <div key={g.name}>
-                  <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
-                    <span className="font-bold">
-                      {g.name} <span className="font-medium text-gray-400">{g.model}</span>
-                    </span>
-                    <span className="flex items-center gap-2 font-semibold">
-                      {g.utilPct}% · {g.tempC}°C
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                          g.status === 'Healthy' ? 'bg-accent text-white' : 'bg-red text-white'
-                        }`}
-                      >
-                        {g.status}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-white/15">
-                    <div
-                      className={`h-full rounded-full transition-all duration-700 ${
-                        g.status === 'Healthy' ? 'bg-gradient-to-r from-accent to-[#7fa6ff]' : 'bg-red'
-                      }`}
-                      style={{ width: `${g.utilPct}%` }}
-                    />
+      <details id="example-dashboard" className={`${CARD} scroll-mt-4`} open={showExample} onToggle={(event) => setShowExample(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-base font-extrabold">Fictional dashboard example</summary>
+        <p className="mb-4 mt-2 text-sm font-medium text-muted">These made-up numbers show how to read a dashboard. They are not measured results, live fleet data, or rates for these models.</p>
+        <div className="flex flex-col gap-3.5 sm:gap-4">
+          <section aria-label="Example metrics" className="rise" style={{ animationDelay: '280ms' }}>
+            <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+              {[
+                { label: 'Last example hour p95', value: `${SAMPLE_KPIS.p95Ms} ms`, cls: 'bg-white text-ink', sub: 'text-muted' },
+                { label: 'Output', value: `${SAMPLE_KPIS.tokPerSec.toLocaleString()} tok/s`, cls: 'bg-ink text-white', sub: 'text-gray-400' },
+                { label: 'Mean GPU use', value: `${SAMPLE_KPIS.gpuUtilPct}%`, cls: 'bg-gradient-to-br from-accent to-[#7fa6ff] text-white', sub: 'text-white/80' },
+                { label: 'Cost / 1k tokens', value: `$${SAMPLE_KPIS.costPer1k.toFixed(2)}`, cls: 'bg-gradient-to-br from-red to-[#ff4d4d] text-white', sub: 'text-white/85' },
+              ].map((k) => (
+                <div
+                  key={k.label}
+                  className={`flex min-h-[132px] flex-col justify-between rounded-[26px] p-4 shadow-[0_22px_48px_-24px_rgba(11,11,14,0.45)] transition duration-300 hover:-translate-y-1 sm:p-5 ${k.cls}`}
+                >
+                  <div className={`text-[11px] font-bold uppercase tracking-[0.14em] ${k.sub}`}>{k.label}</div>
+                  <div>
+                    <div className="text-[28px] font-extrabold leading-none tracking-tight sm:text-4xl">{k.value}</div>
+                    <div className={`mt-1.5 text-xs font-semibold ${k.sub}`}>Sample</div>
                   </div>
                 </div>
               ))}
             </div>
-          </div>
-        </section>
-      </div>
+          </section>
 
-      <section className={CARD} style={{ animationDelay: '460ms' }} aria-label="Models">
-        <div className={LABEL}>Models · Sample</div>
-        <h2 className={`${H2} mb-4`}>Compare</h2>
-        <div className="grid gap-3.5 sm:grid-cols-3">
-          {MODELS.map((m, i) => (
-            <article
-              key={m.name}
-              className={`rounded-[24px] p-4 transition duration-300 hover:-translate-y-1 ${
-                i === 0
-                  ? 'bg-gradient-to-br from-accent to-[#7fa6ff] text-white'
-                  : i === 1
-                    ? 'bg-ink text-white'
-                    : 'bg-gray-100 text-ink'
-              }`}
+          <div className="grid items-stretch gap-3.5 sm:gap-4 md:grid-cols-[1.45fr_1fr]">
+            <section className={CARD} style={{ animationDelay: '340ms' }} aria-label="Performance">
+              <div className={LABEL}>{CHART_24H.length} example hours · Fictional</div>
+              <h2 className={`${H2} mb-3`}>Hourly p95 latency (ms)</h2>
+              <Chart />
+            </section>
+
+            <section
+              className="rise relative overflow-hidden rounded-[26px] bg-ink p-4 text-white shadow-[0_26px_54px_-24px_rgba(11,11,14,0.7)] transition duration-300 hover:-translate-y-0.5 sm:p-5"
+              style={{ animationDelay: '400ms' }}
+              aria-label="GPU fleet"
             >
-              <div className="text-sm font-extrabold">{m.name}</div>
-              <div className="mt-3 text-4xl font-light tracking-tight">
-                {m.p95Ms}
-                <span className="ml-1 text-base font-semibold">ms</span>
+              <div className="dot-sphere pointer-events-none absolute -right-12 -top-14 h-44 w-44 rounded-full opacity-50" />
+              <div className="relative">
+                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-400">GPU fleet · Fictional</div>
+                <div className="mb-4 mt-1 flex items-baseline gap-2">
+                  <span className="text-5xl font-light tracking-tight">{SAMPLE_KPIS.gpuUtilPct}%</span>
+                  <span className="text-sm font-semibold text-gray-400">mean across {GPU_FLEET.length} GPUs</span>
+                </div>
+                <div className="flex flex-col gap-3">
+                  {GPU_FLEET.map((g) => (
+                    <div key={g.name}>
+                      <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
+                        <span className="font-bold">
+                          {g.name} <span className="font-medium text-gray-400">{g.model}</span>
+                        </span>
+                        <span className="flex items-center gap-2 font-semibold">
+                          {g.utilPct}% · {g.tempC}°C
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                              g.status === 'Healthy' ? 'bg-accent text-white' : 'bg-red text-white'
+                            }`}
+                          >
+                            {g.status}
+                          </span>
+                        </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-white/15">
+                        <div
+                          className={`h-full rounded-full transition-all duration-700 ${
+                            g.status === 'Healthy' ? 'bg-gradient-to-r from-accent to-[#7fa6ff]' : 'bg-red'
+                          }`}
+                          style={{ width: `${g.utilPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-bold">
-                <span className={`rounded-full px-2.5 py-1 ${i === 2 ? 'bg-white' : 'bg-white/20'}`}>
-                  {m.tokPerSec.toLocaleString()} tok/s
-                </span>
-                <span className="rounded-full bg-red px-2.5 py-1 text-white">
-                  ${m.costPer1k.toFixed(2)} / 1k
-                </span>
-              </div>
-            </article>
-          ))}
-        </div>
-        <h3 className="mb-2.5 mt-5 text-base font-extrabold tracking-tight">Try first</h3>
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          {RECOMMENDATIONS.map((r, i) => (
-            <div key={r.title} className="rounded-[20px] border border-line bg-white p-3.5">
-              <span
-                className={`mb-2 inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold text-white ${
-                  i === 0 ? 'bg-red' : i === 1 ? 'bg-accent' : 'bg-ink'
-                }`}
-              >
-                {i + 1}
-              </span>
-              <div className="text-sm font-extrabold leading-snug">{r.title}</div>
-              <p className="mt-1 text-[13px] leading-snug text-muted">{r.detail}</p>
+            </section>
+          </div>
+
+          <section className={CARD} style={{ animationDelay: '460ms' }} aria-label="Models">
+            <div className={LABEL}>Model rows · Fictional</div>
+            <h2 className={`${H2} mb-4`}>Compare metrics</h2>
+            <div className="grid gap-3.5 sm:grid-cols-3">
+              {MODELS.map((m, i) => (
+                <article
+                  key={m.name}
+                  className={`rounded-[24px] p-4 transition duration-300 hover:-translate-y-1 ${
+                    i === 0
+                      ? 'bg-gradient-to-br from-accent to-[#7fa6ff] text-white'
+                      : i === 1
+                        ? 'bg-ink text-white'
+                        : 'bg-gray-100 text-ink'
+                  }`}
+                >
+                  <div className="text-sm font-extrabold">{m.name}</div>
+                  <div className="mt-3 text-4xl font-light tracking-tight">
+                    {m.p95Ms}
+                    <span className="ml-1 text-sm font-semibold">ms p95</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-bold">
+                    <span className={`rounded-full px-2.5 py-1 ${i === 2 ? 'bg-white' : 'bg-white/20'}`}>
+                      {m.tokPerSec.toLocaleString()} tok/s
+                    </span>
+                    <span className="rounded-full bg-red px-2.5 py-1 text-white">
+                      ${m.costPer1k.toFixed(2)} / 1k tokens
+                    </span>
+                  </div>
+                </article>
+              ))}
             </div>
-          ))}
+          </section>
         </div>
-      </section>
+      </details>
 
       <section className={CARD} style={{ animationDelay: '520ms' }} aria-label="Pipeline">
-        <div className={LABEL}>Process</div>
-        <h2 className={`${H2} mb-4`}>7 steps</h2>
+        <div className={LABEL}>Manual checklist</div>
+        <h2 className={`${H2} mb-2`}>{PIPELINE.length} steps</h2>
+        <p className="mb-4 text-sm font-medium text-muted">Run these steps in your own stack. Marking a step done only saves your checklist in this browser.</p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
           {PIPELINE.map((s) => (
             <button
@@ -775,7 +737,8 @@ export default function App(): React.ReactElement {
 
       <section className={CARD} style={{ animationDelay: '580ms' }} aria-label="Config options">
         <div className={LABEL}>Options</div>
-        <h2 className={`${H2} mb-4`}>Config</h2>
+        <h2 className={`${H2} mb-2`}>Config</h2>
+        <p className="mb-4 text-sm font-medium text-muted">These settings and thresholds are starting points to try, not performance results.</p>
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {CONFIG_OPTIONS.map((o) => (
             <article
@@ -800,7 +763,7 @@ export default function App(): React.ReactElement {
         <span className="flex h-7 w-7 items-center justify-center rounded-[9px] bg-ink">
           <LogoMark className="h-5 w-5" />
         </span>
-        LLMPilotIQ · Estimates, not benchmarks · Sample fleet
+        LLMPilotIQ · Lab suggestions, not benchmarks
       </footer>
     </div>
   );

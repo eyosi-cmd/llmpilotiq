@@ -11,7 +11,7 @@ The lab and Ask Pilot do not require a visitor account. Ask Pilot uses only free
 ## What it does
 
 - **Optimizer Lab (first on the page)** — Sliders for prompt length, shared-start share, output spread, peak load, and goal (latency / output / cost). The verdict follows the plain config rules via the typed `recommend(input: LabInput): LabVerdict` function in `src/lib/recommend.ts`. The verdict is a rule-based estimate, not a measured benchmark. Lab settings and pipeline progress are saved in the browser (`localStorage`); chat is not saved. A Reset lab button restores the defaults.
-- **Dashboard** — 4 KPIs (p95 latency, output, GPU utilization, cost per 1k tokens), one 24h performance chart with labelled axes, GPU fleet (3× H100 80GB + 1× A10G 24GB), a simple models table, and 3 recommendations. Dashboard KPIs are labelled sample fleet data; they are not live GPU measurements.
+- **Fictional dashboard example**: Optional, collapsed by default. Contains illustrative latency, output throughput, GPU use and cost per 1,000 tokens, plus an example hourly chart, fleet and model rows. These numbers are not collected from any service or workload. The homepage shows no measured benchmark results.
 - **Full process — 7 steps** — Ingest → Profile → Diagnose → Search → Replay → Rank → Ship & Verify. Each step has an exit gate, and a step counts as done only when its gate passes.
 - **Config options** — Plain-language cards for each config choice: batching, memory cache, reuse shared text, fast replies for long prompts, smaller model size, and draft replies. No citations in the UI.
 - **Ask Pilot**: Asks Google Gemma 4 on Cloudflare Workers AI about the current lab settings and verdict. If the chat is busy, over its limit, or cannot reply, it leaves the question in the input and can show the lab’s local suggestion separately, never as an AI reply.
@@ -42,7 +42,7 @@ Users (dashboard / CLI / TS SDK)
   -> Live model: Cloudflare Workers AI (server-side Workers Free token)
 ```
 
-In this prototype the benchmark runner and GPU fleet are simulated with labelled sample data in `src/lib/sampleData.ts`. Ask Pilot replies are live once the app owner configures the server credentials. A production version would swap `sampleData.ts` for a real runner (self-hosted workers, Postgres, Redis, Prometheus + nvidia-smi metrics).
+There is no benchmark runner or fleet connection. The optional example is fictional data from `src/lib/sampleData.ts`. Ask Pilot replies are live once the app owner configures the server credentials. The per-reply timer measures elapsed server time from the Cloudflare request through its full response; it excludes the visitor-to-app round trip and is not a benchmark. A production version would swap `sampleData.ts` for a real runner (self-hosted workers, Postgres, Redis, Prometheus + nvidia-smi metrics).
 
 ## Run it
 

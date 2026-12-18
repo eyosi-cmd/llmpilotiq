@@ -45,12 +45,12 @@ export default async function handler(req, res) {
   if (!prompt || Object.keys(req.body).length !== 1 || prompt.length > MAX_PROMPT) return res.status(400).json({ reason: 'unavailable' });
   if (!config) return res.status(503).json({ reason: 'setup' });
 
-  const started = Date.now();
   const stopped = new AbortController();
   const timeout = AbortSignal.timeout(SERVER_TIMEOUT_MS);
   const onClose = () => { if (!res.writableEnded) stopped.abort(); };
   res.once('close', onClose);
   try {
+    const started = performance.now();
     const upstream = await fetch(`https://api.cloudflare.com/client/v4/accounts/${config.account}/ai/v1/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.token}` },
@@ -69,7 +69,7 @@ export default async function handler(req, res) {
     if (timeout.aborted) return res.status(CODES.timeout).json({ reason: 'timeout' });
     const result = classify(upstream, data);
     return result.text
-      ? res.status(200).json({ text: result.text, ms: Date.now() - started, model: FREE_MODEL })
+      ? res.status(200).json({ text: result.text, ms: performance.now() - started, model: FREE_MODEL })
       : res.status(CODES[result.reason]).json({ reason: result.reason });
   } catch {
     if (stopped.signal.aborted) return;

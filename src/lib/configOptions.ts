@@ -27,7 +27,7 @@ export const CONFIG_OPTIONS: ConfigOption[] = [
     id: 'prefix-cache',
     name: 'Reuse shared text',
     what: 'Reuse the shared start. Skip repeat work.',
-    useWhen: '60%+ share a start',
+    useWhen: '60%+ of prompt tokens in a shared prefix',
   },
   {
     id: 'fast-attention',

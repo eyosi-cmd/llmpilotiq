@@ -13,7 +13,7 @@ export async function checkPilot(signal: AbortSignal): Promise<boolean> {
 
 const failures = ['setup', 'busy', 'rate', 'timeout', 'unavailable', 'empty', 'blocked'] as const;
 type Failure = (typeof failures)[number];
-export type AskResult = { ok: true; text: string; ms: number; modelLabel?: string } | { ok: false; reason: Failure };
+export type AskResult = { ok: true; text: string; ms?: number; modelLabel?: string } | { ok: false; reason: Failure };
 
 export async function askPilot(prompt: string, signal: AbortSignal): Promise<AskResult> {
   const timeout = AbortSignal.timeout(27_000);
@@ -34,7 +34,7 @@ export async function askPilot(prompt: string, signal: AbortSignal): Promise<Ask
     return {
       ok: true,
       text: data.text,
-      ms: typeof data.ms === 'number' ? data.ms : 0,
+      ms: typeof data.ms === 'number' && Number.isFinite(data.ms) && data.ms >= 0 ? data.ms : undefined,
       modelLabel: data.model === '@cf/google/gemma-4-26b-a4b-it' ? 'Gemma 4' : undefined,
     };
   } catch {

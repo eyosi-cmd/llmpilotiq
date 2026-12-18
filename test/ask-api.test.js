@@ -61,3 +61,25 @@ test('cancel aborts the only upstream request',async(t)=>{
   const res=sink(); const pending=handler(req,res); res.emit('close'); await pending;
   assert.equal(res.payload,null); assert.equal(spy.mock.callCount(),1);
 });
+
+test('reply elapsed time comes from the monotonic clock across provider work', async (t) => {
+  let now = 8000;
+  t.mock.method(performance, 'now', () => now);
+  const fetcher = setup(t, async () => {
+    now += 620.5;
+    return { ok: true, json: async () => {
+      now += 190.25;
+      return { choices: [{ message: { content: 'Benchmark on your own hardware.' }, finish_reason: 'stop' }] };
+    } };
+  });
+  const first = await call();
+  assert.equal(first.code, 200);
+  assert.equal(first.payload.ms, 810.75);
+  fetcher.mock.mockImplementation(async () => {
+    now += 125.25;
+    return fixture(200, { choices: [{ message: { content: 'Measure complete replies.' }, finish_reason: 'stop' }] });
+  });
+  const second = await call();
+  assert.equal(second.code, 200);
+  assert.equal(second.payload.ms, 125.25);
+});

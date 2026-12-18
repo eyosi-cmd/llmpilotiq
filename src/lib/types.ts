@@ -69,4 +69,4 @@ export interface ModelRow {
 
 export type ChatMessage =
   | { role: 'user'; text: string }
-  | { role: 'pilot'; text: string; ms: number; modelLabel?: string };
+  | { role: 'pilot'; text: string; ms?: number; modelLabel?: string };
