@@ -67,8 +67,6 @@ export interface ModelRow {
   costPer1k: number;
 }
 
-export type LiveStatus = 'checking' | 'live' | 'offline' | 'limited';
-
 export interface ChatMessage {
   role: 'user' | 'pilot';
   text: string;

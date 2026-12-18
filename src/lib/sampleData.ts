@@ -3,8 +3,7 @@ import type { GpuNode, ModelRow } from './types';
 /**
  * Sample fleet numbers shown on the dashboard. These are labelled
  * "Sample fleet data" in the UI. They are not live GPU measurements.
- * The only live data in this app is the Pollinations connection check
- * and the Ask Pilot replies.
+ * Only successful Ask Pilot replies come from a live service.
  */
 export const SAMPLE_KPIS = {
   p95Ms: 842,
@@ -47,7 +46,7 @@ export const RECOMMENDATIONS: { title: string; detail: string }[] = [
 ];
 
 export const PRESET_QUESTIONS: string[] = [
-  'Why is my p95 latency 842 ms and what should I test first?',
+  'What does the sample p95 of 842 ms mean, and what should I test first?',
   'My prompts share a system prompt. What helps most?',
   'When does splitting a long prompt beat doing it all at once?',
 ];

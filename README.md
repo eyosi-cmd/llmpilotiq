@@ -6,7 +6,7 @@ LLMPilotIQ answers one question: **which inference config gives the best perform
 
 This is the PerfLab idea (Idea 9) from the SaaS prototype notes: a benchmark and optimization tool for AI inference, not another LLM gateway. The gateway market is already crowded (LiteLLM, Cloudflare AI Gateway, Vercel AI Gateway, Portkey, Helicone, OpenRouter). The gap here is narrower: help small teams that have no dedicated inference engineer pick the right config, with a reproducible report.
 
-No billing, no API key for the live model panel.
+The lab and Ask Pilot do not require a visitor account. Ask Pilot uses only free Cloudflare Workers AI and shares the app owner’s Workers Free quota.
 
 ## What it does
 
@@ -14,7 +14,7 @@ No billing, no API key for the live model panel.
 - **Dashboard** — 4 KPIs (p95 latency, output, GPU utilization, cost per 1k tokens), one 24h performance chart with labelled axes, GPU fleet (3× H100 80GB + 1× A10G 24GB), a simple models table, and 3 recommendations. Dashboard KPIs are labelled sample fleet data; they are not live GPU measurements.
 - **Full process — 7 steps** — Ingest → Profile → Diagnose → Search → Replay → Rank → Ship & Verify. Each step has an exit gate, and a step counts as done only when its gate passes.
 - **Config options** — Plain-language cards for each config choice: batching, memory cache, reuse shared text, fast replies for long prompts, smaller model size, and draft replies. No citations in the UI.
-- **Ask Pilot — live model** — Pollinations.ai `openai-fast`, no API key, no sign-up. Each question is sent with the current Optimizer Lab settings and verdict, so Pilot stays consistent with the lab. Status shows live only when `openai-fast` is actually in the provider's `/models` list. If the daily limit is hit (HTTP 429), the panel says so plainly instead of faking an answer. If the model is busy (HTTP 402, about one reply every 45 seconds), it shows a countdown and retries on its own up to 3 times, then puts your question back in the box.
+- **Ask Pilot**: Asks Google Gemma 4 on Cloudflare Workers AI about the current lab settings and verdict. If the chat is busy, over its limit, or cannot reply, it leaves the question in the input and can show the lab’s local suggestion separately, never as an AI reply.
 
 ## How the optimizer picks a config
 
@@ -39,10 +39,10 @@ Users (dashboard / CLI / TS SDK)
     -> Model servers (self-hosted; full size / smaller size)
     -> GPU fleet (3x H100 + 1x A10G)
   -> Storage: Postgres (runs, configs), Redis (queue, cache), Parquet (reports)
-  -> Live model: Pollinations.ai openai-fast (no key)
+  -> Live model: Cloudflare Workers AI (server-side Workers Free token)
 ```
 
-In this prototype the benchmark runner and GPU fleet are simulated with labelled sample data in `src/lib/sampleData.ts`. The live pieces are the Pollinations connection check and the Ask Pilot replies. A production version would swap `sampleData.ts` for a real runner (self-hosted workers, Postgres, Redis, Prometheus + nvidia-smi metrics).
+In this prototype the benchmark runner and GPU fleet are simulated with labelled sample data in `src/lib/sampleData.ts`. Ask Pilot replies are live once the app owner configures the server credentials. A production version would swap `sampleData.ts` for a real runner (self-hosted workers, Postgres, Redis, Prometheus + nvidia-smi metrics).
 
 ## Run it
 
@@ -54,7 +54,15 @@ npm run build    # typecheck + production build, output in dist/
 npm run preview  # serve the production build
 ```
 
-Requires Node 20+.
+Requires Node 20+. Vite alone runs the frontend. For live chat locally, run it through Vercel's local server with the server-only environment variable configured. Use `npm test` for the API tests; they mock the Workers AI endpoint and do not use a key or quota.
+
+### Enable free chat
+
+1. Verify the intended Cloudflare account is on **Workers Free**. Do not enable Workers Paid, enter a card, or set up prepaid gateway credits for this app.
+2. Supply `CLOUDFLARE_ACCOUNT_ID`, a token scoped to Workers AI in that account as `CLOUDFLARE_WORKERS_AI_TOKEN`, and set `CLOUDFLARE_WORKERS_FREE_CONFIRMED=1` only after that check. Do not use a `VITE_` prefix, commit a key, or share a key in a message. If the Workers plan changes, disable the app connection before it can incur charges.
+3. Keep a host limit on POST `/api/ask` before sharing the chat publicly. Deploy and verify an actual reply before claiming the live connection works.
+
+The preview uses only the free-eligible `@cf/google/gemma-4-26b-a4b-it` model. Workers Free stops at its shared 10,000-neuron daily cap without a paid fallback. The app makes one request for each Ask, never stores inference data, and clearly labels the separate rule-based lab suggestion when the model cannot reply. The question and current lab settings are processed by Cloudflare. Avoid sensitive information. The app does not save chat history.
 
 ## Project layout
 
@@ -67,16 +75,18 @@ src/
     types.ts          LabInput, LabVerdict, BackgroundResearchCard, PipelineStep
     pipeline.ts       7-step pipeline with exit gates
     configOptions.ts  Plain config options shown in the UI
-    researchBackground.ts  Background-only research notes + Pilot system prompt (never rendered)
+    researchBackground.ts  Background-only research notes (never rendered)
     recommend.ts      recommend(): plain config rules -> verdict
-    pollinations.ts   Live-model check + ask, 402 retry + 429 handled honestly
+    askPilot.ts       Same-origin chat and status requests
     sampleData.ts     Labelled sample fleet data (KPIs, chart, fleet, models)
+api/ask.js            Server endpoint with free-only model routing
+shared/pilot-prompt.js  Server-side Pilot system instructions
 ```
 
 ## Tradeoffs
 
 - **Chosen:** rule-based optimizer in the browser, so anyone can run it with no backend or GPU. Given up: measured benchmarks — the verdict is an estimate until the Replay step runs real prompts on real hardware.
-- **Chosen:** Pollinations for the live panel, so there is no key to manage. Given up: model choice and rate limits — it can hit a daily limit, and the panel says so instead of faking a reply.
+- **Chosen:** Cloudflare Workers AI for the live panel. Visitors need no login. The demo is restricted to Workers Free and does not switch to a paid model.
 - **Chosen:** sample fleet data, clearly labelled. Given up: live GPU metrics, which would need a real cluster and a backend.
 
 ## License

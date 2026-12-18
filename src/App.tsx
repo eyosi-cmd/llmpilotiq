@@ -1,30 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChatMessage, Goal, LabInput, LiveStatus } from './lib/types';
+import type { ChatMessage, Goal, LabInput } from './lib/types';
 import { PIPELINE } from './lib/pipeline';
 import { CONFIG_OPTIONS } from './lib/configOptions';
-import { PILOT_SYSTEM_PROMPT } from './lib/researchBackground';
 import { recommend } from './lib/recommend';
-import { askPilot, checkLive, DEFAULT_RATE_LIMIT_WAIT_SECONDS, POLLINATIONS_MODEL } from './lib/pollinations';
+import { askPilot, checkPilot, MAX_QUESTION_LENGTH } from './lib/askPilot';
 import { CHART_24H, GPU_FLEET, MODELS, PRESET_QUESTIONS, RECOMMENDATIONS, SAMPLE_KPIS } from './lib/sampleData';
-
-/** Sleep that can be cut short by an AbortSignal. Returns false if aborted. */
-function sleepWithSignal(ms: number, signal: AbortSignal): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve(false);
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve(true);
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve(false);
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
 
 const CARD =
   'rise rounded-[26px] border border-white/70 bg-white p-4 shadow-[0_22px_48px_-22px_rgba(36,91,255,0.35)] transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_28px_56px_-22px_rgba(36,91,255,0.45)] sm:p-5';
@@ -41,7 +21,8 @@ function useCountUp(target: number, durationMs = 1100): number {
   const fromRef = useRef(0);
   useEffect(() => {
     const from = fromRef.current;
-    if (from === target) {
+    if (from === target || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fromRef.current = target;
       setValue(target);
       return;
     }
@@ -208,7 +189,6 @@ function loadPipeline(): { activeStep: number; doneSteps: Set<number> } {
 }
 
 export default function App(): React.ReactElement {
-  const [live, setLive] = useState<LiveStatus>('checking');
   const [pipelineState] = useState(loadPipeline);
   const [activeStep, setActiveStep] = useState(pipelineState.activeStep);
   const [doneSteps, setDoneSteps] = useState<Set<number>>(pipelineState.doneSteps);
@@ -237,118 +217,84 @@ export default function App(): React.ReactElement {
 
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [asking, setAsking] = useState(false);
-  const [chatError, setChatError] = useState('');
-  const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
-  const [limitKind, setLimitKind] = useState<'daily' | 'rate' | ''>('');
-  const askControllerRef = useRef<AbortController | null>(null);
-
+  const [setup, setSetup] = useState<'checking' | 'ready' | 'missing' | 'unknown'>('checking');
+  const [statusAttempt, setStatusAttempt] = useState(0);
+  const [pendingQuestion, setPendingQuestion] = useState('');
+  const [notice, setNotice] = useState<{ text: string; error: boolean; suggest?: boolean } | null>(null);
+  const askController = useRef<AbortController | null>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const controller = new AbortController();
-    checkLive(controller.signal)
-      .then((isLive) => setLive(isLive ? 'live' : 'offline'))
-      .catch(() => setLive('offline'));
-    return () => {
-      controller.abort();
-      askControllerRef.current?.abort();
-    };
-  }, []);
+    setSetup('checking');
+    void checkPilot(controller.signal)
+      .then((ready) => { if (!controller.signal.aborted) setSetup(ready ? 'ready' : 'missing'); })
+      .catch(() => { if (!controller.signal.aborted) setSetup('unknown'); });
+    return () => controller.abort();
+  }, [statusAttempt]);
+
+  useEffect(() => () => askController.current?.abort(), []);
+
+  useEffect(() => {
+    if (transcriptRef.current) transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+  }, [messages, pendingQuestion]);
+
+  const stopAsking = () => {
+    askController.current?.abort();
+    askController.current = null;
+    setPendingQuestion('');
+    setNotice({ text: 'Stopped waiting. Your question is still in the box.', error: false });
+  };
 
   const ask = useCallback(
     async (text: string) => {
       const q = text.trim();
-      if (!q || asking) return;
-      setChatError('');
-      setLimitKind('');
-      setAsking(true);
-      setMessages((prev) => [...prev, { role: 'user', text: q }]);
-      setQuestion('');
+      if (!q || setup !== 'ready' || askController.current) return;
+      setNotice(null);
+      setQuestion(q);
+      setPendingQuestion(q);
       const controller = new AbortController();
-      askControllerRef.current = controller;
-      const context =
-        `${PILOT_SYSTEM_PROMPT} Sample dashboard (not the user's fleet): p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
-        `output ${SAMPLE_KPIS.tokPerSec} tok/s, GPU ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k} per 1k tokens. ` +
-        `Fleet: 3x H100 + 1x A10G. ` +
+      askController.current = controller;
+      const asksAboutSample = /\b(?:sample|example|dashboard|842)\b/i.test(q);
+      const sample = asksAboutSample
+        ? `Dashboard example only (not the user's fleet): sample p95 ${SAMPLE_KPIS.p95Ms} ms, ` +
+          `output ${SAMPLE_KPIS.tokPerSec} tok/s, GPU ${SAMPLE_KPIS.gpuUtilPct}%, cost $${SAMPLE_KPIS.costPer1k} per 1k tokens. ` +
+          `Sample fleet: 3x H100 + 1x A10G. `
+        : 'There are no measured benchmarks for this workload. ';
+      const context = sample +
         `User's Optimizer Lab now: prompt ${lab.promptTokens} tokens, shared start ${lab.sharedPrefixPct}%, ` +
         `output spread ${lab.outputSpread}/100, peak load ${lab.concurrency} requests, goal ${lab.goal}. ` +
         `Lab verdict: ${verdict.headline} Techniques: ${verdict.techniques.join(', ')}. ` +
         `Config: ${verdict.config.batching}; ${verdict.config.prefill}; ${verdict.config.cache}; ` +
-        `${verdict.config.quantization}; ${verdict.config.decoding}. ` +
-        `Stay consistent with this verdict unless you explain why not. Question: ${q}`;
-      try {
-        let result = await askPilot(context, controller.signal);
-        let attempts = 0;
-        // 402 rate limit: wait the seconds the provider asked for, show a
-        // countdown, and retry on our own — up to 5 retries total.
-        while (!result.ok && result.retryable && attempts < 5 && !controller.signal.aborted) {
-          attempts += 1;
-          const wait = result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS;
-          setLimitKind('rate');
-          setLive('limited');
-          let remaining = wait;
-          setRetryCountdown(remaining);
-          let waited = true;
-          while (remaining > 0) {
-            const ok = await sleepWithSignal(1000, controller.signal);
-            if (!ok) {
-              waited = false;
-              break;
-            }
-            remaining -= 1;
-            setRetryCountdown(remaining);
-          }
-          setRetryCountdown(null);
-          if (!waited || controller.signal.aborted) return;
-          result = await askPilot(context, controller.signal);
-        }
-        if (controller.signal.aborted) return;
-        if (result.ok) setLive('live');
-        if (result.limited) {
-          setLive('limited');
-          setLimitKind(result.retryable ? 'rate' : 'daily');
-          setChatError('');
-        } else {
-          // Final state is not a limit: never show busy + error together.
-          setLimitKind('');
-        }
-        const finalText =
-          !result.ok && result.retryable && attempts >= 5
-            ? `The model is still busy after 5 retries. It allows about one reply every ${result.waitSeconds ?? DEFAULT_RATE_LIMIT_WAIT_SECONDS} seconds. Your question is back in the box — tap Ask to resend. No answer was faked.`
-            : result.text;
-        if (result.ok) {
-          setMessages((prev) => [...prev, { role: 'pilot', text: finalText, ms: result.ms }]);
-        } else {
-          // One error banner only — no duplicate pilot bubble.
-          // Never lose the question: put it back in the input on any failure.
-          setQuestion(q);
-          if (!result.limited) setChatError(finalText);
-        }
-      } catch {
-        if (controller.signal.aborted) return;
-        setLive('offline');
-        setQuestion(q);
-        setChatError('Could not reach the model. Check your connection and try again. No answer was faked.');
-      } finally {
-        setRetryCountdown(null);
-        setAsking(false);
+        `${verdict.config.quantization}; ${verdict.config.decoding}.\n` +
+        `Question: ${q}`;
+      const result = await askPilot(context, controller.signal);
+      if (controller.signal.aborted || askController.current !== controller) return;
+      askController.current = null;
+      setPendingQuestion('');
+      if (result.ok) {
+        setMessages((prev) => [...prev, { role: 'user', text: q }, { role: 'pilot', text: result.text, ms: result.ms }]);
+        setQuestion('');
+        return;
       }
+      if (result.reason === 'setup') setSetup('missing');
+      const failureText = {
+        setup: 'The free AI connection needs attention from the site owner. Your question is still in the box.',
+        busy: 'No free model is available right now. Your question is still in the box.',
+        rate: 'The free AI reached a usage limit. Your question is still in the box. Try again later.',
+        timeout: 'The AI took too long. Your question is still in the box.',
+        unavailable: 'Could not get a reply. Your question is still in the box.',
+        empty: 'The free AI did not finish a reply. Your question is still in the box.',
+        blocked: 'The AI could not answer that question. Try asking in a different way.',
+      };
+      setNotice({ text: failureText[result.reason], error: true, suggest: result.reason !== 'blocked' });
     },
-    [asking, lab, verdict],
+    [setup, lab, verdict],
   );
 
   const step = PIPELINE[activeStep - 1];
-  const statusLabel =
-    live === 'live'
-      ? 'Live'
-      : live === 'limited'
-        ? limitKind === 'rate'
-          ? 'Busy · ~45s'
-          : 'Daily limit'
-        : live === 'offline'
-          ? 'Offline'
-          : 'Checking…';
-  const dotColor =
-    live === 'live' ? 'bg-[#7fa6ff]' : live === 'offline' ? 'bg-bad' : live === 'limited' ? 'bg-warn' : 'bg-slate-400';
+  const asking = Boolean(pendingQuestion);
+  const statusLabel = setup === 'ready' ? 'Free chat' : setup === 'checking' ? 'Checking chat…' : 'Chat unavailable';
+  const dotColor = setup === 'ready' ? 'bg-[#7fa6ff]' : 'bg-slate-400';
 
   return (
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-3.5 px-3 pb-10 pt-3.5 sm:gap-4 sm:px-4 sm:pb-12 sm:pt-4">
@@ -369,7 +315,7 @@ export default function App(): React.ReactElement {
               Speed &amp; cost
               <span className="block text-[#8fb0ff]">helper</span>
             </h1>
-            <p className="mt-2.5 text-sm font-medium text-gray-300">Best config. Lowest cost.</p>
+            <p className="mt-2.5 text-sm font-medium text-gray-300">Find a starting config and measure what it costs.</p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <a href="#optimizer-lab" className={`${BTN} inline-flex items-center text-white no-underline`}>
                 Start: tune my workload
@@ -549,94 +495,86 @@ export default function App(): React.ReactElement {
       </section>
 
 
-      <section className={`${CARD} bg-gradient-to-br from-accent-soft to-white`} style={{ animationDelay: '220ms' }} aria-label="Ask Pilot">
+      <section id="ask-pilot" className={`${CARD} scroll-mt-4 bg-gradient-to-br from-accent-soft to-white`} style={{ animationDelay: '220ms' }} aria-labelledby="ask-pilot-heading">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[16px] bg-ink">
               <LogoMark className="h-9 w-9" />
             </span>
             <div>
-              <div className={LABEL}>Live chat</div>
-              <h2 className={H2}>Ask Pilot</h2>
+              <div className={LABEL}>AI assistant</div>
+              <h2 id="ask-pilot-heading" className={H2}>Ask Pilot</h2>
             </div>
           </div>
-          <span className="rounded-full bg-ink px-3.5 py-1.5 text-xs font-bold text-white">
-            {POLLINATIONS_MODEL} · ~45s/reply
-          </span>
+          <span className="rounded-full border border-line bg-white px-3.5 py-1.5 text-xs font-bold text-ink">Free AI</span>
         </div>
-        {live === 'offline' && (
-          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">
-            Offline. Try again later. No fake answers.
-          </div>
+        {setup === 'ready' && (
+          <p className="text-sm font-medium text-muted">Ask about the current lab settings. Free through Cloudflare Workers AI, with shared usage limits. Don’t include sensitive information.</p>
         )}
-        {live === 'limited' && limitKind === 'rate' && (
-          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">
-            Busy. Your question is back in the box. Tap Ask to resend.
-          </div>
+        {!notice && setup !== 'ready' && (
+          <p role="status" className="text-sm font-medium text-muted">{
+            setup === 'checking' ? 'Checking the free AI connection…' : setup === 'missing'
+              ? 'The site owner needs to set up the free Cloudflare Workers AI connection. You don’t need an account to use it.'
+              : 'Could not check the free AI connection. Try again in a moment.'
+          }</p>
         )}
-        {live === 'limited' && limitKind !== 'rate' && (
-          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">
-            Daily limit hit. Try again later.
-          </div>
-        )}
-        <div className="my-3 flex max-h-[52dvh] flex-col gap-2.5 overflow-y-auto pr-0.5">
-          {messages.length === 0 && (
-            <p className="text-sm font-medium text-muted">What should you test first?</p>
-          )}
-          {messages.map((m, i) => (
-            <div
-              key={i}
-              className={`rise max-w-[92%] whitespace-pre-wrap rounded-[22px] px-4 py-3 text-sm shadow-sm ${
+        {(messages.length > 0 || asking) && (
+          <div ref={transcriptRef} role="log" aria-label="Pilot replies" className="my-3 flex max-h-[52dvh] flex-col gap-2.5 overflow-y-auto pr-0.5">
+            {messages.map((m, i) => (
+              <div key={i} className={`max-w-[92%] whitespace-pre-wrap break-words rounded-[22px] px-4 py-3 text-sm shadow-sm ${
                 m.role === 'pilot' ? 'self-start rounded-bl-md bg-white' : 'self-end rounded-br-md bg-ink text-white'
-              }`}
-            >
-              <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
-              {m.ms !== undefined && (
-                <div className="mt-1.5 text-xs text-muted">
-                  Reply in {m.ms} ms · {POLLINATIONS_MODEL}
-                </div>
-              )}
-            </div>
-          ))}
-          {retryCountdown !== null && (
-            <div className="max-w-[92%] self-start whitespace-pre-wrap rounded-[22px] rounded-bl-md bg-white px-4 py-3 text-sm shadow-sm">
-              <strong>Pilot:</strong> Retrying in {retryCountdown}s…
-            </div>
-          )}
-        </div>
-        {chatError && (
-          <div className="mt-2.5 rounded-[18px] border border-red/25 bg-red-soft px-4 py-3 text-sm font-medium">{chatError}</div>
+              }`}>
+                <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
+                {m.ms !== undefined && <div className="mt-1.5 text-xs text-muted">Reply in {(m.ms / 1000).toFixed(1)}s</div>}
+              </div>
+            ))}
+            {asking && <p className="text-sm font-medium text-muted">Waiting for the free model…</p>}
+          </div>
         )}
-        <div className="flex items-stretch gap-2">
-          <input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void ask(question);
+        {notice && (
+          <div role={notice.error ? 'alert' : 'status'} className={`mt-3 rounded-[18px] border px-4 py-3 text-sm font-medium ${notice.error ? 'border-red/25 bg-red-soft' : 'border-line bg-white'}`}>
+            {notice.text}
+          </div>
+        )}
+        {notice?.suggest && (
+          <div className="mt-2 rounded-[18px] border border-line bg-white px-4 py-3 text-sm">
+            <div className={LABEL}>Lab suggestion · not an AI reply</div>
+            <p className="mt-1">Start with <strong>{verdict.techniques[1] ?? verdict.techniques[0]}</strong>. Run the same prompts with that setting on and off, then compare the results.</p>
+            <a href="#optimizer-lab" className="mt-1 inline-block font-bold underline">Review the lab settings</a>
+          </div>
+        )}
+        <form className="mt-3 flex flex-wrap items-stretch gap-2" onSubmit={(event) => { event.preventDefault(); void ask(question); }}>
+          <textarea
+            rows={2}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && setup === 'ready') {
+                event.preventDefault();
+                void ask(question);
+              }
             }}
-            placeholder="Ask Pilot…"
-            aria-label="Ask Pilot"
-            className="min-h-12 min-w-0 flex-1 rounded-full border border-line bg-white px-5 py-2.5 text-base shadow-inner"
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            maxLength={MAX_QUESTION_LENGTH}
+            readOnly={asking}
+            placeholder="Ask a question…"
+            aria-label="Ask Pilot question"
+            className="min-h-12 min-w-0 flex-[1_1_9rem] resize-y rounded-[20px] border border-line bg-white px-4 py-2.5 text-base shadow-inner"
           />
-          <button
-            type="button"
-            className={`${BTN} min-w-20 shrink-0 bg-ink bg-none shadow-none`}
-            disabled={asking || live === 'offline'}
-            onClick={() => void ask(question)}
-          >
-            {asking ? 'Asking…' : 'Ask'}
-          </button>
-        </div>
+          {asking ? (
+            <button key="cancel" type="button" className={`${BTN_SECONDARY} self-start`} onClick={stopAsking}>Stop waiting</button>
+          ) : setup === 'ready' ? (
+            <button key="send" type="submit" className={`${BTN} min-w-20 self-start shrink-0 bg-ink bg-none shadow-none`} disabled={!question.trim()}>Ask</button>
+          ) : (
+            <button key="check" type="button" className={`${BTN_SECONDARY} self-start`} disabled={setup === 'checking'} onClick={() => { setNotice(null); setStatusAttempt((n) => n + 1); }}>
+              {setup === 'checking' ? 'Checking…' : 'Check again'}
+            </button>
+          )}
+        </form>
         <div className="mt-3 flex flex-wrap gap-2">
           {PRESET_QUESTIONS.map((q, qi) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => void ask(q)}
-              disabled={asking || live === 'offline'}
+            <button key={q} type="button" onClick={() => setup === 'ready' ? void ask(q) : setQuestion(q)} disabled={asking}
               aria-label={q}
-              className="min-h-12 rounded-full border border-line bg-white px-4 py-2 text-left text-[13px] font-bold transition hover:-translate-y-0.5 hover:border-ink active:scale-[0.98] disabled:opacity-55"
-            >
+              className="min-h-11 rounded-full border border-line bg-white px-4 py-2 text-left text-[13px] font-bold transition hover:border-ink active:scale-[0.98] disabled:opacity-55">
               {['Why 842 ms?', 'Shared prompt?', 'Split prompts?'][qi] ?? q}
             </button>
           ))}
@@ -681,7 +619,7 @@ export default function App(): React.ReactElement {
           <div className="relative">
             <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-400">GPU fleet · Sample</div>
             <div className="mb-4 mt-1 flex items-baseline gap-2">
-              <span className="text-5xl font-light tracking-tight">81.3%</span>
+              <span className="text-5xl font-light tracking-tight">{SAMPLE_KPIS.gpuUtilPct}%</span>
               <span className="text-sm font-semibold text-gray-400">avg use</span>
             </div>
             <div className="flex flex-col gap-3">
@@ -741,7 +679,7 @@ export default function App(): React.ReactElement {
                 <span className={`rounded-full px-2.5 py-1 ${i === 2 ? 'bg-white' : 'bg-white/20'}`}>
                   {m.tokPerSec.toLocaleString()} tok/s
                 </span>
-                <span className={`rounded-full px-2.5 py-1 ${i === 2 ? 'bg-red text-white' : 'bg-red text-white'}`}>
+                <span className="rounded-full bg-red px-2.5 py-1 text-white">
                   ${m.costPer1k.toFixed(2)} / 1k
                 </span>
               </div>
@@ -769,7 +707,7 @@ export default function App(): React.ReactElement {
       <section className={CARD} style={{ animationDelay: '520ms' }} aria-label="Pipeline">
         <div className={LABEL}>Process</div>
         <h2 className={`${H2} mb-4`}>7 steps</h2>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 sm:gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
           {PIPELINE.map((s) => (
             <button
               key={s.id}

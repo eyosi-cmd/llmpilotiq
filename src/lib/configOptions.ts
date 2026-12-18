@@ -14,13 +14,13 @@ export const CONFIG_OPTIONS: ConfigOption[] = [
   {
     id: 'continuous-batching',
     name: 'Batching',
-    what: 'Short replies never wait behind long ones.',
+    what: 'Run requests together without making short replies wait for a whole batch.',
     useWhen: 'Reply lengths vary',
   },
   {
     id: 'paged-kv-cache',
     name: 'Memory cache',
-    what: 'Reply memory in small shared blocks. Almost no waste.',
+    what: 'Store reply memory in small blocks to waste less space.',
     useWhen: 'Memory is the limit',
   },
   {
@@ -32,12 +32,12 @@ export const CONFIG_OPTIONS: ConfigOption[] = [
   {
     id: 'fast-attention',
     name: 'Fast replies for long prompts',
-    what: 'Fast attention + 512-token chunks. No stalls.',
+    what: 'Process long prompts in smaller chunks to avoid blocking replies.',
     useWhen: 'Prompts 1,024+ tokens',
   },
   {
     id: 'int4',
-    name: 'Smaller model size — check quality first',
+    name: 'Smaller model size (check quality first)',
     what: '4-bit weights. Fewer bytes per reply.',
     useWhen: 'Cost first · check quality',
   },

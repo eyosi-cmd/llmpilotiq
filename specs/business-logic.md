@@ -8,15 +8,14 @@ until this file is updated and the code follows it.
 
 LLMPilotIQ answers one question: **which inference config is best for this
 workload, and what will it cost?** It is a benchmark and optimization tool
-for AI inference, not a gateway. There is no billing and no API key.
+for AI inference, not a gateway. The lab does not handle billing. Ask Pilot uses one free-eligible Cloudflare model on a Workers Free account.
 
 ## Honesty rules (apply everywhere)
 
 1. Dashboard KPIs, the 24h chart, the GPU fleet, and the models table are
    **sample fleet data**, hard-coded in `src/lib/sampleData.ts`. The UI must
    label them as sample. Never present them as live measurements.
-2. The only live data is the Pollinations model status and the Ask Pilot
-   replies.
+2. The only live data is Ask Pilot replies. A configured server key is not a guarantee that a model can reply.
 3. Optimizer verdicts are **rule-based estimates, not measured benchmarks**.
    The UI and every Pilot reply must say so when it matters, and must never
    quote a performance number from research.
@@ -70,13 +69,10 @@ Do not change a threshold without re-checking the background research in
   names them in a reply. The research notes live only in
   `src/lib/researchBackground.ts`, which is never rendered.
 - A reply is **3 short sentences or fewer, with one concrete test to run**.
-- Live status is true only when `openai-fast` is actually in the provider's
-  `/models` list. Anything else is offline, never assumed live.
-- Rate limits are handled honestly: on a limit response, show the wait,
-  count down, and retry on its own (up to 3 tries). On final failure, put
-  the user's question back in the box so one tap resends it. Never fake
-  an answer while limited. See `specs/api-contract.md` and
-  `specs/ask-pilot/ask-pilot-api-contract.md`.
+- Ask Pilot uses a server-only Cloudflare Workers AI token. Visitors don’t need to authenticate.
+- Show one request state at a time. A failed or canceled request keeps the
+  question in the input. Only an explicit submission starts a request. The app never retries a question without a new submission.
+  See `specs/api-contract.md`.
 - The banned marketing word the user banned on 2026-12-02 must not appear
   in any UI copy, README, or Pilot reply. It appears only in the MIT
   LICENSE boilerplate, which must not be edited.
@@ -93,9 +89,9 @@ quantization, speculative decoding. Each has a plain "what it is" and a
 - No real benchmark runner yet. The Replay step is described, not run;
   `sampleData.ts` stands in for it until a real runner (vLLM / TGI
   workers, Postgres, Redis, Prometheus) exists.
-- No accounts, no billing, no backend. The only stored data is the lab
-  settings and pipeline progress in the browser's `localStorage`; chat
-  history is never stored.
+- No visitor accounts or billing. Lab settings and pipeline progress use
+  `localStorage`; chat history is never stored. The only server endpoint
+  is the Ask Pilot status and completion proxy.
 - No model training or weight changes. "Fine-tune" in this repo means
   tuning the prompt, the context sent, and the retry behavior — never
   training a model.

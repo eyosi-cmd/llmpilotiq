@@ -1,5 +1,7 @@
 # Ask Pilot — Fine-tune the answers
 
+> Connection and retry notes here describe the original design. See the
+> [current API contract](../api-contract.md) for the updated behavior.
 ## Feature Description
 
 Ask Pilot is the live-model chat at the top of the LLMPilotIQ dashboard.

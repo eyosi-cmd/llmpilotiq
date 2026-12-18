@@ -1,5 +1,7 @@
 # Ask Pilot — UI Design (feature spec)
 
+> Connection and retry notes here describe the original design. See the
+> [current API contract](../api-contract.md) for the updated behavior.
 Follows `specs/ask-pilot/STORY.md`. Light mode only, Tailwind CSS v4.
 The chat sits first on the page, directly under the header, above the
 KPI cards.

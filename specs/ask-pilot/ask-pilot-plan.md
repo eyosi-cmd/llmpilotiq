@@ -1,5 +1,7 @@
 # Ask Pilot — Implementation Plan (feature plan)
 
+> Connection and retry notes here describe the original design. See the
+> [current API contract](../api-contract.md) for the updated behavior.
 Follows `specs/ask-pilot/STORY.md` and the feature specs in
 `specs/ask-pilot/`. DSPI phase 3 (Planning). Do not start coding until
 this plan is reviewed.

@@ -34,7 +34,7 @@ export const PIPELINE: PipelineStep[] = [
   {
     id: 6,
     name: 'Rank',
-    what: 'Rank configs by p95 latency, output, GPU use, and cost per 1k requests.',
+    what: 'Rank configs by p95 latency, output, GPU use, and cost per 1k tokens.',
     exitGate: 'A ranked table exists, with a winner and a reason for each rank.',
   },
   {

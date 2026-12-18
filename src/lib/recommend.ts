@@ -12,13 +12,13 @@ import type { Goal, LabInput, LabVerdict } from './types';
 export function recommend(input: LabInput): LabVerdict {
   const techniques: string[] = ['Batching'];
   const why: string[] = [
-    'Batching is the default in every modern serving engine, so it is the baseline, not the differentiator.',
+    'Use the engine’s batching settings as the baseline.',
   ];
 
   if (input.promptTokens >= 1024) {
     techniques.push('Fast replies for long prompts');
     why.push(
-      `Prompts average ${input.promptTokens} tokens, so attention is memory-bound. Fast replies avoid writing the full attention table to slow memory.`,
+      `Prompts average ${input.promptTokens} tokens, so try a faster way to process them and measure the difference.`,
     );
   }
 
@@ -30,7 +30,7 @@ export function recommend(input: LabInput): LabVerdict {
   } else if (input.sharedPrefixPct >= 30) {
     techniques.push('Memory cache');
     why.push(
-      `${input.sharedPrefixPct}% shared start is worth sharing, but not enough to make reusing shared text the first choice.`,
+      `${input.sharedPrefixPct}% shared start is may benefit from memory cache blocks; compare it against reusing shared text.`,
     );
   }
 
@@ -45,14 +45,14 @@ export function recommend(input: LabInput): LabVerdict {
   if (input.promptTokens >= 2048 && input.concurrency >= 16) {
     techniques.push('Split long prompts, 512-token chunks');
     why.push(
-      `Long prompts (${input.promptTokens} tokens) arriving at peak load ${input.concurrency} stall replies unless prompt work is split into 512-token pieces.`,
+      `Long prompts (${input.promptTokens} tokens) arriving at peak load ${input.concurrency} can delay other replies. Compare 512-token chunks against processing the full prompt at once.`,
     );
   }
 
   if (input.goal === 'cost') {
     techniques.push('Smaller model size');
     why.push(
-      'The goal is cost, and replies are memory-bound: smaller weights cut the bytes read per reply.',
+      'Smaller weights can reduce memory use. Compare answer quality and cost before choosing.',
     );
   }
 

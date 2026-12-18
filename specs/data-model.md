@@ -72,11 +72,10 @@ benchmark.
 | `text` | string |
 | `ms` | number, optional — reply time in ms, shown only on Pilot replies |
 
-### LiveStatus
+### Ask Pilot setup
 
-`'checking' | 'live' | 'offline' | 'limited'`. `live` only when
-`openai-fast` is in the provider's `/models` list. `limited` when a rate
-limit was hit. `offline` when the model is not listed or unreachable.
+The connection status is `checking`, `ready`, `missing`, or `unknown`.
+`ready` means the server key is configured, not that a model has answered.
 
 ### BackgroundResearchCard
 
@@ -111,7 +110,7 @@ Labelled sample fleet data, not live measurements:
 
 Each question is sent with this context, built in `src/App.tsx`:
 
-- `PILOT_SYSTEM_PROMPT` from `src/lib/researchBackground.ts`
+- `PILOT_SYSTEM_PROMPT` from `shared/pilot-prompt.js`
   (plain config language only, no papers, no performance numbers,
   3 short sentences or fewer, one concrete test to run).
 - Dashboard numbers: p95, output, GPU use, cost, fleet.
