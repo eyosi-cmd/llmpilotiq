@@ -29,11 +29,13 @@ test('missing free verification and invalid requests never reach the provider',a
   assert.equal(spy.mock.callCount(),0);
 });
 test('one configured, zero-retention model only and key stays server-side',async(t)=>{
+  let requestedModel;
   const spy=setup(t,async(url,opts)=>{
     assert.equal(url,`https://api.cloudflare.com/client/v4/accounts/${fakeAccount}/ai/v1/chat/completions`);
     assert.equal(opts.headers.Authorization,'Bearer test-secret');
     const body=JSON.parse(opts.body);
-    assert.equal(body.model,'@cf/google/gemma-4-26b-a4b-it');
+    requestedModel=body.model;
+    assert.equal(requestedModel,'@cf/google/gemma-4-26b-a4b-it');
     assert.equal(body.store,false); assert.equal(body.stream,false); assert.equal(body.max_completion_tokens,640);
     assert.deepEqual(body.chat_template_kwargs,{enable_thinking:false});
     assert.equal(body.messages[0].role,'system'); assert.deepEqual(body.messages[1],{role:'user',content:req.body.prompt});
@@ -41,6 +43,8 @@ test('one configured, zero-retention model only and key stays server-side',async
     return fixture(200,{choices:[{message:{content:'  Compare the same prompts.  '},finish_reason:'stop'}]});
   });
   const res=await call(); assert.equal(res.code,200); assert.equal(res.payload.text,'Compare the same prompts.'); assert.equal(spy.mock.callCount(),1);
+  assert.equal(res.payload.model,requestedModel);
+  assert(Number.isFinite(res.payload.ms) && res.payload.ms >= 0);
   assert(!JSON.stringify(res).includes('test-secret'));
 });
 for(const [status,data,expected] of [

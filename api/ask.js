@@ -68,7 +68,9 @@ export default async function handler(req, res) {
     if (stopped.signal.aborted) return;
     if (timeout.aborted) return res.status(CODES.timeout).json({ reason: 'timeout' });
     const result = classify(upstream, data);
-    return result.text ? res.status(200).json({ text: result.text, ms: Date.now() - started }) : res.status(CODES[result.reason]).json({ reason: result.reason });
+    return result.text
+      ? res.status(200).json({ text: result.text, ms: Date.now() - started, model: FREE_MODEL })
+      : res.status(CODES[result.reason]).json({ reason: result.reason });
   } catch {
     if (stopped.signal.aborted) return;
     const reason = timeout.aborted ? 'timeout' : 'unavailable';

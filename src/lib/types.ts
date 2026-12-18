@@ -67,8 +67,6 @@ export interface ModelRow {
   costPer1k: number;
 }
 
-export interface ChatMessage {
-  role: 'user' | 'pilot';
-  text: string;
-  ms?: number;
-}
+export type ChatMessage =
+  | { role: 'user'; text: string }
+  | { role: 'pilot'; text: string; ms: number; modelLabel?: string };

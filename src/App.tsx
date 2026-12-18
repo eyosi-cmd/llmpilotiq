@@ -272,7 +272,7 @@ export default function App(): React.ReactElement {
       askController.current = null;
       setPendingQuestion('');
       if (result.ok) {
-        setMessages((prev) => [...prev, { role: 'user', text: q }, { role: 'pilot', text: result.text, ms: result.ms }]);
+        setMessages((prev) => [...prev, { role: 'user', text: q }, { role: 'pilot', text: result.text, ms: result.ms, modelLabel: result.modelLabel }]);
         setQuestion('');
         return;
       }
@@ -525,7 +525,11 @@ export default function App(): React.ReactElement {
                 m.role === 'pilot' ? 'self-start rounded-bl-md bg-white' : 'self-end rounded-br-md bg-ink text-white'
               }`}>
                 <strong>{m.role === 'pilot' ? 'Pilot' : 'You'}:</strong> {m.text}
-                {m.ms !== undefined && <div className="mt-1.5 text-xs text-muted">Reply in {(m.ms / 1000).toFixed(1)}s</div>}
+                {m.role === 'pilot' && (
+                  <div className="mt-1.5 text-xs text-muted">
+                    Reply in {(m.ms / 1000).toFixed(1)}s{m.modelLabel && ` · ${m.modelLabel}`}
+                  </div>
+                )}
               </div>
             ))}
             {asking && <p className="text-sm font-medium text-muted">Waiting for the free model…</p>}

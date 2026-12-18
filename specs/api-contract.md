@@ -16,7 +16,7 @@ to the browser.
 
 | Result | Behavior |
 | --- | --- |
-| Reply | Show the question and non-empty reply once, plus measured time; clear the input. |
+| Reply | Show the question and non-empty reply once, plus measured time and the display name for the server-reported model ID; clear the input. Omit the model label if the ID is missing or unrecognized. |
 | Key absent, invalid, or account prevented from using the API | Explain owner setup or connection issue; keep the question. |
 | Model unavailable, capacity issue, timeout, blank or truncated reply | Show one clear notice and keep the question. |
 | Account quota or unclassified 429 | Explain the free usage limit and keep the question for a manual retry. |
